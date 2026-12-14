@@ -332,6 +332,98 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF الممسوح.");
     }
 
+    public async Task<string> ZipFolderAsync(
+        string folderPath,
+        string? password = null,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "zip_folder",
+            FilePath = folderPath,
+            Password = password
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ ZIP.");
+    }
+
+    public async Task<int> SortFolderAsync(
+        string folderPath,
+        string sortMode,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "sort_folder",
+            FilePath = folderPath,
+            SortMode = sortMode
+        }, cancellationToken);
+
+        return response.PageCount;
+    }
+
+    public async Task<string> MergeFolderToPdfAsync(
+        string folderPath,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "merge_folder_pdf",
+            FilePath = folderPath
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF.");
+    }
+
+    public async Task<int> FlattenFolderAsync(
+        string folderPath,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "flatten_folder",
+            FilePath = folderPath
+        }, cancellationToken);
+
+        return response.PageCount;
+    }
+
+    public async Task<(List<DuplicateGroupInfo> Groups, List<string> EmptyDirectories)> ScanDuplicatesAsync(
+        string folderPath,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "scan_duplicates",
+            FilePath = folderPath
+        }, cancellationToken);
+
+        return (
+            response.DuplicateGroups ?? new List<DuplicateGroupInfo>(),
+            response.EmptyDirectories ?? new List<string>());
+    }
+
+    public async Task<int> CleanDuplicatesAsync(
+        List<string> filesToRecycle,
+        List<string> emptyDirectories,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "clean_duplicates",
+            InputFiles = filesToRecycle,
+            EmptyDirectories = emptyDirectories
+        }, cancellationToken);
+
+        return response.PageCount;
+    }
+
     private async Task<WorkerResponse> SendAsync(WorkerRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

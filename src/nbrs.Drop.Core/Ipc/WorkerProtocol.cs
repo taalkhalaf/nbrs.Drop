@@ -12,6 +12,10 @@ public sealed record ScanPageSpec(
     string Filter,
     int RotationDegrees);
 
+public sealed record DuplicateFileEntry(string FullPath, long SizeBytes);
+
+public sealed record DuplicateGroupInfo(string Sha256Hash, long SizeBytes, List<string> FilePaths);
+
 public sealed class WatermarkOptions
 {
     public string? WatermarkText { get; set; }
@@ -45,6 +49,8 @@ public sealed class WorkerRequest
     public WatermarkOptions? Watermark { get; set; }
     public ScanPageSpec? ScanPage { get; set; }
     public List<ScanPageSpec>? ScanPages { get; set; }
+    public string? SortMode { get; set; }
+    public List<string>? EmptyDirectories { get; set; }
 }
 
 public sealed class WorkerResponse
@@ -58,6 +64,8 @@ public sealed class WorkerResponse
     public string? OutputFilePath { get; set; }
     public string? OutputDirectory { get; set; }
     public List<string>? OutputFiles { get; set; }
+    public List<DuplicateGroupInfo>? DuplicateGroups { get; set; }
+    public List<string>? EmptyDirectories { get; set; }
 
     public static WorkerResponse Ok(
         string id,
@@ -66,7 +74,9 @@ public sealed class WorkerResponse
         string? imageBase64 = null,
         string? outputFilePath = null,
         string? outputDirectory = null,
-        List<string>? outputFiles = null) =>
+        List<string>? outputFiles = null,
+        List<DuplicateGroupInfo>? duplicateGroups = null,
+        List<string>? emptyDirectories = null) =>
         new()
         {
             Id = id,
@@ -76,7 +86,9 @@ public sealed class WorkerResponse
             ImageBase64 = imageBase64,
             OutputFilePath = outputFilePath,
             OutputDirectory = outputDirectory,
-            OutputFiles = outputFiles
+            OutputFiles = outputFiles,
+            DuplicateGroups = duplicateGroups,
+            EmptyDirectories = emptyDirectories
         };
 
     public static WorkerResponse Fail(string id, string error) =>

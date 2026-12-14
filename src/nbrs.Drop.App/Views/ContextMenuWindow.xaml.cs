@@ -22,6 +22,7 @@ public partial class ContextMenuWindow : Window
     private readonly Action<string> _onOpenPdfSecurity;
     private readonly Action<string> _onOpenPdfWatermark;
     private readonly Action<IReadOnlyList<string>> _onOpenImageScan;
+    private readonly Action<string> _onOpenDuplicateClean;
     private readonly Action<string> _onReadyToDrag;
     private readonly Action _onDismissReady;
 
@@ -41,6 +42,7 @@ public partial class ContextMenuWindow : Window
         Action<string> onOpenPdfSecurity,
         Action<string> onOpenPdfWatermark,
         Action<IReadOnlyList<string>> onOpenImageScan,
+        Action<string> onOpenDuplicateClean,
         Action<string> onReadyToDrag,
         Action onDismissReady)
     {
@@ -53,6 +55,7 @@ public partial class ContextMenuWindow : Window
         _onOpenPdfSecurity = onOpenPdfSecurity;
         _onOpenPdfWatermark = onOpenPdfWatermark;
         _onOpenImageScan = onOpenImageScan;
+        _onOpenDuplicateClean = onOpenDuplicateClean;
         _onReadyToDrag = onReadyToDrag;
         _onDismissReady = onDismissReady;
         _context = context;
@@ -69,6 +72,16 @@ public partial class ContextMenuWindow : Window
         var hasRealFiles = context.FilePaths.Count > 0 && context.FilePaths.Any(p => File.Exists(p) || Directory.Exists(p));
         AddToShelfButton.Visibility = hasRealFiles ? Visibility.Visible : Visibility.Collapsed;
 
+        // Collapse any expanded submenus on context refresh
+        CompressSubmenu.Visibility = Visibility.Collapsed;
+        ImagesSubmenu.Visibility = Visibility.Collapsed;
+        ConvertImageSubmenu.Visibility = Visibility.Collapsed;
+        ResizeImageSubmenu.Visibility = Visibility.Collapsed;
+        CustomResizePanel.Visibility = Visibility.Collapsed;
+        FolderZipSubmenu.Visibility = Visibility.Collapsed;
+        FolderZipPasswordPanel.Visibility = Visibility.Collapsed;
+        FolderSortSubmenu.Visibility = Visibility.Collapsed;
+
         // Ready-to-drag banner
         if (!string.IsNullOrEmpty(readyOutputPath) && File.Exists(readyOutputPath))
         {
@@ -80,8 +93,24 @@ public partial class ContextMenuWindow : Window
             ReadyOutputBanner.Visibility = Visibility.Collapsed;
         }
 
-        // Switch between Single PDF, Images, and Multi-File menus
-        if (context.Kind == DroppedItemKind.Images)
+        // Switch between Single PDF, Folder, Images, and Multi-File menus
+        if (context.Kind == DroppedItemKind.Folder)
+        {
+            KindBadgeText.Text = "مجلد";
+            SubtitleText.Text = "أدوات إدارة وتنظيف المجلد";
+            SinglePdfPanel.Visibility = Visibility.Collapsed;
+            ImagesPanel.Visibility = Visibility.Collapsed;
+            MultiFilePanel.Visibility = Visibility.Collapsed;
+            FolderPanel.Visibility = Visibility.Visible;
+            PreviewNoticeBorder.Visibility = Visibility.Collapsed;
+
+            var folderPath = context.FilePaths.FirstOrDefault() ?? string.Empty;
+            var hasPdfOrImages = Directory.Exists(folderPath) &&
+                Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
+                    .Any(f => IsPdfOrImageFile(Path.GetExtension(f)));
+            MergeFolderPdfButton.Visibility = hasPdfOrImages ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else if (context.Kind == DroppedItemKind.Images)
         {
             KindBadgeText.Text = context.FilePaths.Count > 1 ? "صور" : "صورة";
             SubtitleText.Text = context.FilePaths.Count > 1
@@ -89,6 +118,7 @@ public partial class ContextMenuWindow : Window
                 : "صورة واحدة • اختر إجراءً";
             SinglePdfPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = Visibility.Collapsed;
+            FolderPanel.Visibility = Visibility.Collapsed;
             ImagesPanel.Visibility = Visibility.Visible;
             PreviewNoticeBorder.Visibility = Visibility.Collapsed;
         }
@@ -98,6 +128,7 @@ public partial class ContextMenuWindow : Window
             SubtitleText.Text = $"{context.FilePaths.Count} عناصر محددة";
             SinglePdfPanel.Visibility = Visibility.Collapsed;
             ImagesPanel.Visibility = Visibility.Collapsed;
+            FolderPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = Visibility.Visible;
 
             var canMerge = context.AllPdfs;
@@ -114,6 +145,7 @@ public partial class ContextMenuWindow : Window
 
             SinglePdfPanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Visible : Visibility.Collapsed;
             ImagesPanel.Visibility = Visibility.Collapsed;
+            FolderPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Collapsed : Visibility.Visible;
             InstantMergeButton.Visibility = Visibility.Collapsed;
             ReorderMergeButton.Visibility = Visibility.Collapsed;
@@ -494,6 +526,132 @@ public partial class ContextMenuWindow : Window
         {
             ShowNotice($"حدث خطأ: {ex.Message}");
         }
+    }
+
+    private static bool IsPdfOrImageFile(string ext) =>
+        ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".webp", StringComparison.OrdinalIgnoreCase) ||
+        ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase);
+
+    private void ToggleFolderZipSubmenu_Click(object sender, RoutedEventArgs e)
+    {
+        FolderZipSubmenu.Visibility = FolderZipSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ToggleFolderZipPassword_Click(object sender, RoutedEventArgs e)
+    {
+        FolderZipPasswordPanel.Visibility = FolderZipPasswordPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ToggleFolderSortSubmenu_Click(object sender, RoutedEventArgs e)
+    {
+        FolderSortSubmenu.Visibility = FolderSortSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private async void FolderZipQuick_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        await RunSinglePdfWorkerAsync("جارٍ ضغط المجلد...", w => w.ZipFolderAsync(folder));
+    }
+
+    private async void FolderZipWithPassword_Click(object sender, RoutedEventArgs e)
+    {
+        var pwd = FolderZipPasswordBox.Password;
+        if (string.IsNullOrEmpty(pwd))
+        {
+            ShowNotice("يرجى إدخال كلمة مرور للضغط.");
+            return;
+        }
+
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        await RunSinglePdfWorkerAsync("جارٍ ضغط المجلد بكلمة مرور...", w => w.ZipFolderAsync(folder, pwd));
+    }
+
+    private async void SortFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        var mode = (sender as FrameworkElement)?.Tag?.ToString() ?? "Type";
+        try
+        {
+            ShowNotice("جارٍ تصنيف وترتيب ملفات المجلد...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var moved = await worker.SortFolderAsync(folder, mode);
+
+            _lastExportFolder = folder;
+            PreviewNoticeText.Text = $"تم فرز {moved} ملفات داخل المجلد بنجاح.";
+            OpenExportFolderButton.Content = "فتح المجلد";
+            OpenExportFolderButton.Visibility = Visibility.Visible;
+            PreviewNoticeBorder.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"فشل التصنيف: {ex.Message}");
+        }
+    }
+
+    private async void MergeFolderPdf_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        await RunSinglePdfWorkerAsync("جارٍ دمج محتويات المجلد في PDF...", w => w.MergeFolderToPdfAsync(folder));
+    }
+
+    private void RenameFolderFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        if (!Directory.Exists(folder)) return;
+
+        var files = Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly).ToList();
+        if (files.Count == 0)
+        {
+            ShowNotice("المجلد لا يحتوي على ملفات مباشرة.");
+            return;
+        }
+
+        _isClosing = true;
+        Close();
+        _onOpenBatchRename(files);
+    }
+
+    private async void FlattenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        try
+        {
+            ShowNotice("جارٍ تسطيح المجلد وحذف الفارغة...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var moved = await worker.FlattenFolderAsync(folder);
+
+            _lastExportFolder = folder;
+            PreviewNoticeText.Text = $"تم إخراج {moved} ملفات إلى المجلد الرئيسي وتنظيف المجلدات الفارغة.";
+            OpenExportFolderButton.Content = "فتح المجلد";
+            OpenExportFolderButton.Visibility = Visibility.Visible;
+            PreviewNoticeBorder.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"فشل التسطيح: {ex.Message}");
+        }
+    }
+
+    private void CleanDuplicates_Click(object sender, RoutedEventArgs e)
+    {
+        var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        if (!Directory.Exists(folder)) return;
+
+        _isClosing = true;
+        Close();
+        _onOpenDuplicateClean(folder);
     }
 
     private void ShowNotice(string message)

@@ -255,6 +255,68 @@ while (await Console.In.ReadLineAsync() is { } line)
                 response = WorkerResponse.Ok(request.Id, outputFilePath: scanPdfPath);
                 break;
 
+            case "zip_folder":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    break;
+                }
+
+                var folderZipPath = FolderToolsEngine.ZipFolder(request.FilePath, request.Password, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: folderZipPath);
+                break;
+
+            case "sort_folder":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    break;
+                }
+
+                var sortedCount = FolderToolsEngine.SortFolder(request.FilePath, request.SortMode ?? "Type");
+                response = WorkerResponse.Ok(request.Id, pageCount: sortedCount);
+                break;
+
+            case "merge_folder_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    break;
+                }
+
+                var folderPdfPath = FolderToolsEngine.MergeFolderToPdf(request.FilePath, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: folderPdfPath);
+                break;
+
+            case "flatten_folder":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    break;
+                }
+
+                var flattenedCount = FolderToolsEngine.FlattenFolder(request.FilePath);
+                response = WorkerResponse.Ok(request.Id, pageCount: flattenedCount);
+                break;
+
+            case "scan_duplicates":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    break;
+                }
+
+                var (groups, emptyDirs) = FolderToolsEngine.ScanDuplicatesAndEmpty(request.FilePath);
+                response = WorkerResponse.Ok(request.Id, duplicateGroups: groups, emptyDirectories: emptyDirs);
+                break;
+
+            case "clean_duplicates":
+                var recycledCount = FolderToolsEngine.CleanDuplicatesAndEmpty(
+                    request.InputFiles ?? new List<string>(),
+                    request.EmptyDirectories ?? new List<string>());
+                response = WorkerResponse.Ok(request.Id, pageCount: recycledCount);
+                break;
+
             case "shutdown":
                 response = WorkerResponse.Ok(request.Id);
                 shouldExit = true;

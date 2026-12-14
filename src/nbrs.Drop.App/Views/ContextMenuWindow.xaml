@@ -433,6 +433,108 @@
                     </Button>
                 </StackPanel>
 
+                <!-- Folder Actions Panel -->
+                <StackPanel x:Name="FolderPanel" Visibility="Collapsed">
+                    <Button Style="{StaticResource PrimaryMenuActionButtonStyle}"
+                            Click="ToggleFolderZipSubmenu_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="FolderZip24" FontSize="18" Foreground="#93C5FD" />
+                            <StackPanel Grid.Column="1" Margin="10,0">
+                                <TextBlock Text="ضغط المجلد (ZIP)" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                <TextBlock Text="ضغط سريع أو بكلمة مرور AES-256" FontSize="11" Foreground="#BFDBFE" Opacity="0.85" />
+                            </StackPanel>
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#BFDBFE" />
+                        </Grid>
+                    </Button>
+
+                    <StackPanel x:Name="FolderZipSubmenu" Visibility="Collapsed" Margin="12,6,4,6">
+                        <WrapPanel>
+                            <ui:Button Appearance="Secondary" Content="ضغط سريع (ZIP)" Padding="10,5" FontSize="11" Margin="0,0,6,4" Click="FolderZipQuick_Click" />
+                            <ui:Button Appearance="Secondary" Content="ضغط بكلمة مرور" Padding="10,5" FontSize="11" Margin="0,0,0,4" Click="ToggleFolderZipPassword_Click" />
+                        </WrapPanel>
+                        <StackPanel x:Name="FolderZipPasswordPanel" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
+                            <ui:PasswordBox x:Name="FolderZipPasswordBox" Width="170" PlaceholderText="كلمة مرور الـ ZIP..." Margin="0,0,6,0" FontSize="11" />
+                            <ui:Button Appearance="Primary" Content="ضغط" Padding="10,5" FontSize="11" Click="FolderZipWithPassword_Click" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="ToggleFolderSortSubmenu_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="ArrowSort24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="تصنيف وترتيب تلقائي" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#9CA3AF" />
+                        </Grid>
+                    </Button>
+
+                    <StackPanel x:Name="FolderSortSubmenu" Visibility="Collapsed" Orientation="Horizontal" Margin="22,4,4,6">
+                        <ui:Button Appearance="Secondary" Content="حسب النوع" Padding="11,4" FontSize="11" Margin="0,0,6,0" Tag="Type" Click="SortFolder_Click" />
+                        <ui:Button Appearance="Secondary" Content="حسب التاريخ" Padding="11,4" FontSize="11" Tag="Date" Click="SortFolder_Click" />
+                    </StackPanel>
+
+                    <Button x:Name="MergeFolderPdfButton"
+                            Visibility="Collapsed"
+                            Style="{StaticResource MenuActionButtonStyle}"
+                            Click="MergeFolderPdf_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="DocumentPdf24" FontSize="17" Foreground="#93C5FD" />
+                            <TextBlock Grid.Column="1" Text="دمج محتويات المجلد في PDF واحد" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="RenameFolderFiles_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Rename24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="إعادة تسمية جماعية للمحتويات" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Separator Background="#14FFFFFF" Margin="6,8" />
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="FlattenFolder_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Layer24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="تسطيح المجلد (Flatten)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="CleanDuplicates_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Broom24" FontSize="17" Foreground="#FCA5A5" />
+                            <TextBlock Grid.Column="1" Text="تنظيف المكرر والفارغ (SHA-256)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+
                 <!-- Multi-File Actions Panel -->
                 <StackPanel x:Name="MultiFilePanel" Visibility="Collapsed">
                     <Button x:Name="InstantMergeButton"

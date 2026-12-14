@@ -10,6 +10,7 @@
 | **QPdfNet** & **QPDF** | 1.7.3 (QPDF 11/30) | MIT License (QPdfNet) / Apache-2.0 (QPDF) | Local lossless PDF splitting, merging, compression, flattening, and encryption |
 | **SkiaSharp** & **SkiaSharp.HarfBuzz** (`HarfBuzzSharp`) | 4.159.0 / 15.0.0.100 | MIT License | Image conversion, resizing, EXIF stripping, Grayscale PDF, and Arabic text shaping |
 | **OpenCvSharp4** (`OpenCvSharp4.runtime.win`) | 4.14.0 | Apache-2.0 License | 4-point perspective correction and document enhancement filters (Scan to PDF) |
+| **SharpZipLib** | 1.4.2 | MIT License | AES-256 password-protected ZIP archive creation |
 
 ---
 
