@@ -1,0 +1,46 @@
+using System.Collections.ObjectModel;
+using System.IO;
+
+namespace nbrs.Drop.App.Services;
+
+/// <summary>
+/// Stores files temporarily across multiple drag-and-drop gestures for batch operations.
+/// </summary>
+public sealed class HoldShelfService
+{
+    public ObservableCollection<string> Items { get; } = new();
+
+    public int Count => Items.Count;
+    public bool HasItems => Items.Count > 0;
+
+    public bool AllPdfs =>
+        Items.Count > 0 &&
+        Items.All(p => string.Equals(Path.GetExtension(p), ".pdf", StringComparison.OrdinalIgnoreCase));
+
+    public void AddItems(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            if (!Items.Any(existing => string.Equals(existing, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                Items.Add(path);
+            }
+        }
+    }
+
+    public void RemoveItem(string path)
+    {
+        var match = Items.FirstOrDefault(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        if (match is not null)
+        {
+            Items.Remove(match);
+        }
+    }
+
+    public void Clear() => Items.Clear();
+}

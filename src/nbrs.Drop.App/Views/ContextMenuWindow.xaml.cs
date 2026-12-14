@@ -1,0 +1,300 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using nbrs.Drop.App.Native;
+using nbrs.Drop.App.Services;
+using nbrs.Drop.Core.Models;
+
+namespace nbrs.Drop.App.Views;
+
+public partial class ContextMenuWindow : Window
+{
+    public sealed record ShelfDisplayItem(string FullPath, string FileName);
+
+    private readonly HoldShelfService _holdShelf;
+    private readonly Action<DroppedContext> _onOpenPdfSplit;
+    private readonly Action<IReadOnlyList<string>> _onOpenPdfMerge;
+    private readonly Action<IReadOnlyList<string>> _onOpenBatchRename;
+    private readonly Action<string> _onReadyToDrag;
+    private readonly Action _onDismissReady;
+
+    private DroppedContext _context;
+    private string? _readyOutputPath;
+    private bool _isClosing;
+
+    public ContextMenuWindow(
+        DroppedContext context,
+        HoldShelfService holdShelf,
+        string? readyOutputPath,
+        Action<DroppedContext> onOpenPdfSplit,
+        Action<IReadOnlyList<string>> onOpenPdfMerge,
+        Action<IReadOnlyList<string>> onOpenBatchRename,
+        Action<string> onReadyToDrag,
+        Action onDismissReady)
+    {
+        InitializeComponent();
+        _holdShelf = holdShelf;
+        _onOpenPdfSplit = onOpenPdfSplit;
+        _onOpenPdfMerge = onOpenPdfMerge;
+        _onOpenBatchRename = onOpenBatchRename;
+        _onReadyToDrag = onReadyToDrag;
+        _onDismissReady = onDismissReady;
+        _context = context;
+
+        UpdateContext(context, readyOutputPath);
+    }
+
+    public void UpdateContext(DroppedContext context, string? readyOutputPath)
+    {
+        _context = context;
+        _readyOutputPath = readyOutputPath;
+        FileNameText.Text = context.DisplayName;
+
+        var hasRealFiles = context.FilePaths.Count > 0 && context.FilePaths.Any(p => File.Exists(p) || Directory.Exists(p));
+        AddToShelfButton.Visibility = hasRealFiles ? Visibility.Visible : Visibility.Collapsed;
+
+        // Ready-to-drag banner
+        if (!string.IsNullOrEmpty(readyOutputPath) && File.Exists(readyOutputPath))
+        {
+            ReadyOutputFileText.Text = Path.GetFileName(readyOutputPath);
+            ReadyOutputBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ReadyOutputBanner.Visibility = Visibility.Collapsed;
+        }
+
+        // Switch between Single PDF and Multi-File menus
+        if (context.FilePaths.Count > 1)
+        {
+            KindBadgeText.Text = context.AllPdfs ? "PDF×" : "ملفات";
+            SubtitleText.Text = $"{context.FilePaths.Count} عناصر محددة";
+            SinglePdfPanel.Visibility = Visibility.Collapsed;
+            MultiFilePanel.Visibility = Visibility.Visible;
+
+            var canMerge = context.AllPdfs;
+            InstantMergeButton.Visibility = canMerge ? Visibility.Visible : Visibility.Collapsed;
+            ReorderMergeButton.Visibility = canMerge ? Visibility.Visible : Visibility.Collapsed;
+            PreviewNoticeBorder.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            KindBadgeText.Text = context.Kind == DroppedItemKind.SinglePdf ? "PDF" : "ملف";
+            SubtitleText.Text = context.Kind == DroppedItemKind.SinglePdf
+                ? "ملف PDF واحد • اختر إجراءً"
+                : "اختر إجراءً أو أضفه للسلة المؤقتة";
+
+            SinglePdfPanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Visible : Visibility.Collapsed;
+            MultiFilePanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Collapsed : Visibility.Visible;
+            InstantMergeButton.Visibility = Visibility.Collapsed;
+            ReorderMergeButton.Visibility = Visibility.Collapsed;
+            PreviewNoticeBorder.Visibility = Visibility.Collapsed;
+        }
+
+        RefreshHoldShelfSection();
+    }
+
+    private void RefreshHoldShelfSection()
+    {
+        if (!_holdShelf.HasItems)
+        {
+            HoldShelfSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        HoldShelfSection.Visibility = Visibility.Visible;
+        HoldShelfHeaderText.Text = $"السلة المؤقتة ({_holdShelf.Count})";
+        ShelfItemsList.ItemsSource = _holdShelf.Items
+            .Select(p => new ShelfDisplayItem(p, Path.GetFileName(p)))
+            .ToList();
+
+        ShelfMergeBtn.Visibility = _holdShelf.Count >= 2 && _holdShelf.AllPdfs
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    public void PositionBesideIcon(Rect iconBounds, bool isDockedRight)
+    {
+        UpdateLayout();
+        var workArea = SystemParameters.WorkArea;
+        var menuWidth = ActualWidth > 0 ? ActualWidth : 340;
+        var menuHeight = ActualHeight > 0 ? ActualHeight : 460;
+
+        var targetLeft = isDockedRight
+            ? iconBounds.Left - menuWidth + 8
+            : iconBounds.Right - 8;
+
+        var targetTop = iconBounds.Top + (iconBounds.Height / 2) - (menuHeight / 2);
+
+        Left = Math.Clamp(targetLeft, workArea.Left + 8, workArea.Right - menuWidth - 8);
+        Top = Math.Clamp(targetTop, workArea.Top + 8, workArea.Bottom - menuHeight - 8);
+
+        MenuSlideTransform.X = isDockedRight ? 14 : -14;
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        Win32Helper.HideFromAltTab(this);
+        PlayEntranceAnimation();
+    }
+
+    private void PlayEntranceAnimation()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        MenuCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        MenuSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, new DoubleAnimation(MenuSlideTransform.X, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+    }
+
+    private void AddToShelf_Click(object sender, RoutedEventArgs e)
+    {
+        _holdShelf.AddItems(_context.FilePaths);
+        RefreshHoldShelfSection();
+        ShowNotice($"تمت إضافة {_context.FilePaths.Count} عنصر إلى السلة المؤقتة.");
+    }
+
+    private void RemoveShelfItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string path)
+        {
+            _holdShelf.RemoveItem(path);
+            RefreshHoldShelfSection();
+        }
+    }
+
+    private void ClearShelf_Click(object sender, RoutedEventArgs e)
+    {
+        _holdShelf.Clear();
+        RefreshHoldShelfSection();
+    }
+
+    private void SplitPdfButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenPdfSplit(_context);
+    }
+
+    private async void InstantMerge_Click(object sender, RoutedEventArgs e) =>
+        await RunMergeAsync(_context.FilePaths.ToList());
+
+    private async void ShelfMerge_Click(object sender, RoutedEventArgs e) =>
+        await RunMergeAsync(_holdShelf.Items.ToList());
+
+    private void ReorderMerge_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenPdfMerge(_context.FilePaths.ToList());
+    }
+
+    private async void CreateZip_Click(object sender, RoutedEventArgs e) =>
+        await RunZipAsync(_context.FilePaths.ToList());
+
+    private async void ShelfZip_Click(object sender, RoutedEventArgs e) =>
+        await RunZipAsync(_holdShelf.Items.ToList());
+
+    private void BatchRename_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenBatchRename(_context.FilePaths.ToList());
+    }
+
+    private void ShelfRename_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenBatchRename(_holdShelf.Items.ToList());
+    }
+
+    private async Task RunMergeAsync(List<string> files)
+    {
+        try
+        {
+            ShowNotice("جارٍ دمج ملفات الـ PDF عبر QPDF...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var outputPath = await worker.MergePdfsAsync(files);
+
+            _onReadyToDrag(outputPath);
+            SafeClose();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"تعذر الدمج: {ex.Message}");
+        }
+    }
+
+    private async Task RunZipAsync(List<string> files)
+    {
+        try
+        {
+            ShowNotice("جارٍ ضغط الملفات في أرشيف ZIP...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var zipPath = await worker.CreateZipAsync(files);
+
+            _onReadyToDrag(zipPath);
+            SafeClose();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"تعذر الضغط: {ex.Message}");
+        }
+    }
+
+    private void OpenReadyLocation_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_readyOutputPath) && File.Exists(_readyOutputPath))
+        {
+            Process.Start("explorer.exe", $"/select,\"{_readyOutputPath}\"");
+        }
+        SafeClose();
+    }
+
+    private void DismissReady_Click(object sender, RoutedEventArgs e)
+    {
+        _onDismissReady();
+        ReadyOutputBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void PlaceholderAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string actionName)
+        {
+            ShowNotice($"«{actionName}» ستتوفر في المرحلة القادمة.");
+        }
+    }
+
+    private void ShowNotice(string message)
+    {
+        PreviewNoticeText.Text = message;
+        PreviewNoticeBorder.Visibility = Visibility.Visible;
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => SafeClose();
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            SafeClose();
+        }
+    }
+
+    private void Window_Deactivated(object? sender, EventArgs e) => SafeClose();
+
+    public void SafeClose()
+    {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        _isClosing = true;
+        Close();
+    }
+}

@@ -1,0 +1,406 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using nbrs.Drop.App.Native;
+using nbrs.Drop.App.Services;
+using nbrs.Drop.Core.Classification;
+using nbrs.Drop.Core.Models;
+using Wpf.Ui.Controls;
+
+namespace nbrs.Drop.App.Views;
+
+public partial class FloatingIconWindow : Window
+{
+    private const double EdgeInset = 10;
+    private readonly HoldShelfService _holdShelf = new();
+    private readonly DispatcherTimer _readyTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+
+    private bool _isDockedRight = true;
+    private bool _isDraggingWindow;
+    private bool _hasMovedDuringDrag;
+    private Point _dragStartScreen;
+    private Point _windowStartPosition;
+
+    private string? _readyOutputPath;
+    private ContextMenuWindow? _activeMenu;
+    private PdfSplitWindow? _activeSplitWindow;
+    private PdfMergeWindow? _activeMergeWindow;
+    private BatchRenameWindow? _activeRenameWindow;
+
+    public FloatingIconWindow()
+    {
+        InitializeComponent();
+        _readyTimer.Tick += (_, _) => ClearReadyToDragState();
+        _holdShelf.Items.CollectionChanged += (_, _) => UpdateShelfBadge();
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        Win32Helper.HideFromAltTab(this);
+        SnapToEdgeImmediate(_isDockedRight);
+    }
+
+    private void UpdateShelfBadge()
+    {
+        if (_holdShelf.Count > 0)
+        {
+            ShelfCountText.Text = _holdShelf.Count.ToString();
+            ShelfBadge.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ShelfBadge.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    public void EnterReadyToDragState(string outputFilePath)
+    {
+        if (!File.Exists(outputFilePath))
+        {
+            return;
+        }
+
+        _readyOutputPath = outputFilePath;
+        _readyTimer.Stop();
+        _readyTimer.Start();
+
+        DropSymbol.Symbol = SymbolRegular.ArrowUpload24;
+        DropSymbol.Foreground = new SolidColorBrush(Color.FromRgb(110, 231, 183));
+        StatusLabel.Text = "اسحب";
+        StatusLabel.Foreground = new SolidColorBrush(Color.FromRgb(167, 243, 208));
+        ToolTip = $"جاهز للسحب: {Path.GetFileName(outputFilePath)}\nاسحب من الأيقونة لإفلاته في أي مكان، أو انقر باليمين لفتح موقعه.";
+
+        var duration = TimeSpan.FromMilliseconds(200);
+        ReadyRing.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, duration));
+        PillGlow.Color = Color.FromRgb(52, 211, 153);
+        PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty, new DoubleAnimation(24, duration));
+        PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, new DoubleAnimation(0.75, duration));
+    }
+
+    public void ClearReadyToDragState()
+    {
+        _readyTimer.Stop();
+        _readyOutputPath = null;
+
+        DropSymbol.Symbol = SymbolRegular.ArrowDownload24;
+        DropSymbol.Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253));
+        StatusLabel.Text = "Drop";
+        StatusLabel.Foreground = new SolidColorBrush(Color.FromRgb(156, 163, 175));
+        ToolTip = null;
+
+        var duration = TimeSpan.FromMilliseconds(200);
+        ReadyRing.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, duration));
+        SetActiveVisualState(false);
+    }
+
+    private void SnapToEdgeImmediate(bool dockRight)
+    {
+        _isDockedRight = dockRight;
+        var workArea = SystemParameters.WorkArea;
+        Left = dockRight
+            ? workArea.Right - Width + EdgeInset
+            : workArea.Left - EdgeInset;
+        Top = workArea.Top + (workArea.Height * 0.36);
+    }
+
+    private void AnimateSnapToNearestEdge()
+    {
+        var workArea = SystemParameters.WorkArea;
+        var centerX = Left + (Width / 2);
+        _isDockedRight = centerX >= workArea.Left + (workArea.Width / 2);
+
+        var targetLeft = _isDockedRight
+            ? workArea.Right - Width + EdgeInset
+            : workArea.Left - EdgeInset;
+
+        var clampedTop = Math.Clamp(Top, workArea.Top + 8, workArea.Bottom - Height - 8);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        BeginAnimation(LeftProperty, new DoubleAnimation(Left, targetLeft, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+        BeginAnimation(TopProperty, new DoubleAnimation(Top, clampedTop, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+    }
+
+    private void SetActiveVisualState(bool active, bool isDragOver = false)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(180);
+
+        var targetScale = active ? (isDragOver ? 1.15 : 1.08) : 1.0;
+        var targetOpacity = active ? 1.0 : 0.86;
+        var targetRingOpacity = isDragOver ? 1.0 : 0.0;
+
+        PillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScale, duration) { EasingFunction = ease });
+        PillScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(targetScale, duration) { EasingFunction = ease });
+        PillBorder.BeginAnimation(OpacityProperty, new DoubleAnimation(targetOpacity, duration) { EasingFunction = ease });
+        ActiveRing.BeginAnimation(OpacityProperty, new DoubleAnimation(targetRingOpacity, duration) { EasingFunction = ease });
+
+        if (_readyOutputPath is not null && !isDragOver)
+        {
+            return;
+        }
+
+        if (isDragOver)
+        {
+            PillGlow.Color = Color.FromRgb(91, 155, 255);
+            PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty, new DoubleAnimation(28, duration));
+            PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, new DoubleAnimation(0.85, duration));
+        }
+        else
+        {
+            PillGlow.Color = Colors.Black;
+            PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.BlurRadiusProperty, new DoubleAnimation(active ? 20 : 16, duration));
+            PillGlow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, new DoubleAnimation(active ? 0.65 : 0.45, duration));
+        }
+    }
+
+    private void Icon_MouseEnter(object sender, MouseEventArgs e) => SetActiveVisualState(true);
+
+    private void Icon_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingWindow)
+        {
+            SetActiveVisualState(false);
+        }
+    }
+
+    private void Icon_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingWindow = true;
+        _hasMovedDuringDrag = false;
+        _dragStartScreen = PointToScreen(e.GetPosition(this));
+        _windowStartPosition = new Point(Left, Top);
+        Mouse.Capture((IInputElement)sender);
+    }
+
+    private void Icon_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingWindow)
+        {
+            return;
+        }
+
+        var currentScreen = PointToScreen(e.GetPosition(this));
+        var deltaX = currentScreen.X - _dragStartScreen.X;
+        var deltaY = currentScreen.Y - _dragStartScreen.Y;
+
+        if (Math.Abs(deltaX) <= 5 && Math.Abs(deltaY) <= 5)
+        {
+            return;
+        }
+
+        // If Ready-to-Drag-Out is active, dragging initiates Windows OLE file Drag-Out!
+        if (!string.IsNullOrEmpty(_readyOutputPath) && File.Exists(_readyOutputPath))
+        {
+            _isDraggingWindow = false;
+            Mouse.Capture(null);
+            _activeMenu?.SafeClose();
+
+            var dataObject = new DataObject(DataFormats.FileDrop, new[] { _readyOutputPath });
+            DragDrop.DoDragDrop(PillBorder, dataObject, DragDropEffects.Copy);
+            return;
+        }
+
+        _hasMovedDuringDrag = true;
+        _activeMenu?.SafeClose();
+
+        var source = PresentationSource.FromVisual(this);
+        var dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        var dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        BeginAnimation(LeftProperty, null);
+        BeginAnimation(TopProperty, null);
+        Left = _windowStartPosition.X + (deltaX * dpiX);
+        Top = _windowStartPosition.Y + (deltaY * dpiY);
+    }
+
+    private void Icon_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingWindow)
+        {
+            return;
+        }
+
+        _isDraggingWindow = false;
+        Mouse.Capture(null);
+
+        if (_hasMovedDuringDrag)
+        {
+            AnimateSnapToNearestEdge();
+        }
+        else
+        {
+            var context = _holdShelf.HasItems
+                ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
+                : DroppedContext.CreateMockPdf();
+            ToggleContextMenu(context, activate: true);
+        }
+    }
+
+    private void Window_DragEnter(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+
+        SetActiveVisualState(true, isDragOver: true);
+        var context = ExtractContext(e.Data);
+        ShowContextMenu(context, activate: false);
+    }
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_DragLeave(object sender, DragEventArgs e) => SetActiveVisualState(false);
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        SetActiveVisualState(false);
+        var context = ExtractContext(e.Data);
+        ShowContextMenu(context, activate: true);
+    }
+
+    private static DroppedContext ExtractContext(IDataObject data)
+    {
+        if (data.GetDataPresent(DataFormats.FileDrop) &&
+            data.GetData(DataFormats.FileDrop) is string[] files &&
+            files.Length > 0)
+        {
+            return FileContextClassifier.Classify(files);
+        }
+
+        return DroppedContext.CreateMockPdf();
+    }
+
+    private void ToggleContextMenu(DroppedContext context, bool activate)
+    {
+        if (_activeMenu is { IsVisible: true })
+        {
+            _activeMenu.SafeClose();
+            _activeMenu = null;
+            return;
+        }
+
+        ShowContextMenu(context, activate);
+    }
+
+    private void ShowContextMenu(DroppedContext context, bool activate)
+    {
+        if (_activeMenu is { IsVisible: true })
+        {
+            _activeMenu.UpdateContext(context, _readyOutputPath);
+            _activeMenu.PositionBesideIcon(new Rect(Left, Top, Width, Height), _isDockedRight);
+            if (activate)
+            {
+                _activeMenu.Activate();
+            }
+            return;
+        }
+
+        _activeMenu = new ContextMenuWindow(
+            context,
+            _holdShelf,
+            _readyOutputPath,
+            OpenPdfSplitWindow,
+            OpenPdfMergeWindow,
+            OpenBatchRenameWindow,
+            EnterReadyToDragState,
+            ClearReadyToDragState)
+        {
+            ShowActivated = activate
+        };
+        _activeMenu.Closed += (_, _) => _activeMenu = null;
+        _activeMenu.PositionBesideIcon(new Rect(Left, Top, Width, Height), _isDockedRight);
+        _activeMenu.Show();
+
+        if (activate)
+        {
+            _activeMenu.Activate();
+        }
+    }
+
+    private void OpenPdfSplitWindow(DroppedContext context)
+    {
+        if (_activeSplitWindow is { IsVisible: true })
+        {
+            _activeSplitWindow.Activate();
+            return;
+        }
+
+        _activeSplitWindow = new PdfSplitWindow(context);
+        _activeSplitWindow.Closed += (_, _) => _activeSplitWindow = null;
+        _activeSplitWindow.Show();
+        _activeSplitWindow.Activate();
+    }
+
+    private void OpenPdfMergeWindow(IReadOnlyList<string> pdfFiles)
+    {
+        if (_activeMergeWindow is { IsVisible: true })
+        {
+            _activeMergeWindow.Activate();
+            return;
+        }
+
+        _activeMergeWindow = new PdfMergeWindow(pdfFiles, EnterReadyToDragState);
+        _activeMergeWindow.Closed += (_, _) => _activeMergeWindow = null;
+        _activeMergeWindow.Show();
+        _activeMergeWindow.Activate();
+    }
+
+    private void OpenBatchRenameWindow(IReadOnlyList<string> files)
+    {
+        if (_activeRenameWindow is { IsVisible: true })
+        {
+            _activeRenameWindow.Activate();
+            return;
+        }
+
+        _activeRenameWindow = new BatchRenameWindow(files);
+        _activeRenameWindow.Closed += (_, _) => _activeRenameWindow = null;
+        _activeRenameWindow.Show();
+        _activeRenameWindow.Activate();
+    }
+
+    private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        var hasReady = !string.IsNullOrEmpty(_readyOutputPath) && File.Exists(_readyOutputPath);
+        var vis = hasReady ? Visibility.Visible : Visibility.Collapsed;
+        OpenOutputLocationMenuItem.Visibility = vis;
+        DismissReadyMenuItem.Visibility = vis;
+        ReadyMenuSeparator.Visibility = vis;
+    }
+
+    private void OpenReadyOutputLocation_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_readyOutputPath) && File.Exists(_readyOutputPath))
+        {
+            Process.Start("explorer.exe", $"/select,\"{_readyOutputPath}\"");
+        }
+    }
+
+    private void DismissReadyOutput_Click(object sender, RoutedEventArgs e) => ClearReadyToDragState();
+
+    private void OpenMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var context = _holdShelf.HasItems
+            ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
+            : DroppedContext.CreateMockPdf();
+        ShowContextMenu(context, activate: true);
+    }
+
+    private void OpenSplitPreview_Click(object sender, RoutedEventArgs e) =>
+        OpenPdfSplitWindow(DroppedContext.CreateMockPdf());
+
+    private void ToggleEdge_Click(object sender, RoutedEventArgs e)
+    {
+        _activeMenu?.SafeClose();
+        SnapToEdgeImmediate(!_isDockedRight);
+    }
+
+    private void ExitApp_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+}

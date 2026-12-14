@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\nbrs.Drop.Core\nbrs.Drop.Core.csproj" />
+    <ProjectReference Include="..\nbrs.Drop.Engines\nbrs.Drop.Engines.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <Target Name="FlattenQpdfNativeAssets" AfterTargets="Build">
+    <ItemGroup>
+      <_QpdfWin64Dlls Include="$(OutDir)runtimes\win-x64\native\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_QpdfWin64Dlls)" DestinationFolder="$(OutDir)runtimes\win-x64\native\" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>
