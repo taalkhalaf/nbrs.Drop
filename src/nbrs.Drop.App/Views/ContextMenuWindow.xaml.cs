@@ -18,11 +18,15 @@ public partial class ContextMenuWindow : Window
     private readonly Action<DroppedContext> _onOpenPdfSplit;
     private readonly Action<IReadOnlyList<string>> _onOpenPdfMerge;
     private readonly Action<IReadOnlyList<string>> _onOpenBatchRename;
+    private readonly Action<string> _onOpenPdfOrganize;
+    private readonly Action<string> _onOpenPdfSecurity;
+    private readonly Action<string> _onOpenPdfWatermark;
     private readonly Action<string> _onReadyToDrag;
     private readonly Action _onDismissReady;
 
     private DroppedContext _context;
     private string? _readyOutputPath;
+    private string? _lastExportFolder;
     private bool _isClosing;
 
     public ContextMenuWindow(
@@ -32,6 +36,9 @@ public partial class ContextMenuWindow : Window
         Action<DroppedContext> onOpenPdfSplit,
         Action<IReadOnlyList<string>> onOpenPdfMerge,
         Action<IReadOnlyList<string>> onOpenBatchRename,
+        Action<string> onOpenPdfOrganize,
+        Action<string> onOpenPdfSecurity,
+        Action<string> onOpenPdfWatermark,
         Action<string> onReadyToDrag,
         Action onDismissReady)
     {
@@ -40,6 +47,9 @@ public partial class ContextMenuWindow : Window
         _onOpenPdfSplit = onOpenPdfSplit;
         _onOpenPdfMerge = onOpenPdfMerge;
         _onOpenBatchRename = onOpenBatchRename;
+        _onOpenPdfOrganize = onOpenPdfOrganize;
+        _onOpenPdfSecurity = onOpenPdfSecurity;
+        _onOpenPdfWatermark = onOpenPdfWatermark;
         _onReadyToDrag = onReadyToDrag;
         _onDismissReady = onDismissReady;
         _context = context;
@@ -261,16 +271,126 @@ public partial class ContextMenuWindow : Window
         ReadyOutputBanner.Visibility = Visibility.Collapsed;
     }
 
-    private void PlaceholderAction_Click(object sender, RoutedEventArgs e)
+    private void ToggleCompressSubmenu_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string actionName)
+        CompressSubmenu.Visibility = CompressSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ToggleImagesSubmenu_Click(object sender, RoutedEventArgs e)
+    {
+        ImagesSubmenu.Visibility = ImagesSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private bool TryGetRealPdfPath(out string pdfPath)
+    {
+        pdfPath = _context.FilePaths.FirstOrDefault() ?? string.Empty;
+        if (!File.Exists(pdfPath))
         {
-            ShowNotice($"«{actionName}» ستتوفر في المرحلة القادمة.");
+            ShowNotice("يرجى سحب ملف PDF حقيقي على الأيقونة العائمة أولاً.");
+            return false;
+        }
+        return true;
+    }
+
+    private async void CompressLevel_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        var level = (sender as FrameworkElement)?.Tag?.ToString() ?? "Medium";
+        await RunSinglePdfWorkerAsync("جارٍ ضغط ملف الـ PDF عبر QPDF...", w => w.CompressPdfAsync(pdfPath, level));
+    }
+
+    private async void ExportImages_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        var format = (sender as FrameworkElement)?.Tag?.ToString() ?? "jpg";
+
+        try
+        {
+            ShowNotice($"جارٍ تصدير الصفحات كـ {format.ToUpperInvariant()}...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var (outDir, files) = await worker.ExportPdfToImagesAsync(pdfPath, format);
+
+            _lastExportFolder = outDir;
+            PreviewNoticeText.Text = $"تم تصدير {files.Count} صور بنجاح.";
+            OpenExportFolderButton.Visibility = Visibility.Visible;
+            PreviewNoticeBorder.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"فشل التصدير: {ex.Message}");
+        }
+    }
+
+    private void OpenExportFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_lastExportFolder) && Directory.Exists(_lastExportFolder))
+        {
+            Process.Start(new ProcessStartInfo { FileName = _lastExportFolder, UseShellExecute = true });
+        }
+        SafeClose();
+    }
+
+    private void OrganizePages_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        _isClosing = true;
+        Close();
+        _onOpenPdfOrganize(pdfPath);
+    }
+
+    private async void FlattenPdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        await RunSinglePdfWorkerAsync("جارٍ تسطيح الملف (Flatten)...", w => w.FlattenPdfAsync(pdfPath));
+    }
+
+    private async void GrayscalePdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        await RunSinglePdfWorkerAsync("جارٍ التحويل للأبيض والأسود...", w => w.GrayscalePdfAsync(pdfPath));
+    }
+
+    private void SecurityPdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        _isClosing = true;
+        Close();
+        _onOpenPdfSecurity(pdfPath);
+    }
+
+    private void WatermarkPdf_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryGetRealPdfPath(out var pdfPath)) return;
+        _isClosing = true;
+        Close();
+        _onOpenPdfWatermark(pdfPath);
+    }
+
+    private async Task RunSinglePdfWorkerAsync(string status, Func<PdfWorkerClient, Task<string>> action)
+    {
+        try
+        {
+            ShowNotice(status);
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var outputPath = await action(worker);
+            _onReadyToDrag(outputPath);
+            SafeClose();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"حدث خطأ: {ex.Message}");
         }
     }
 
     private void ShowNotice(string message)
     {
+        OpenExportFolderButton.Visibility = Visibility.Collapsed;
         PreviewNoticeText.Text = message;
         PreviewNoticeBorder.Visibility = Visibility.Visible;
     }

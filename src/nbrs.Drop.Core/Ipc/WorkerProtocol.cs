@@ -2,6 +2,18 @@ namespace nbrs.Drop.Core.Ipc;
 
 public sealed record SplitPageInstruction(int PageNumber, string DesiredName);
 
+public sealed record OrganizePageInstruction(int PageNumber, int RotationDegrees);
+
+public sealed class WatermarkOptions
+{
+    public string? WatermarkText { get; set; }
+    public float Opacity { get; set; } = 0.28f;
+    public float AngleDegrees { get; set; } = -35f;
+    public bool AddPageNumbers { get; set; }
+    public bool UseArabicIndicDigits { get; set; } = true;
+    public string PageNumberPosition { get; set; } = "BottomCenter";
+}
+
 public sealed class WorkerRequest
 {
     public string Id { get; set; } = string.Empty;
@@ -13,6 +25,13 @@ public sealed class WorkerRequest
     public string? OutputDirectory { get; set; }
     public string? OutputFilePath { get; set; }
     public List<SplitPageInstruction>? SplitPages { get; set; }
+    public List<OrganizePageInstruction>? OrganizePages { get; set; }
+    public string? CompressionLevel { get; set; }
+    public string? ImageFormat { get; set; }
+    public string? SecurityAction { get; set; }
+    public string? Password { get; set; }
+    public string? OwnerPassword { get; set; }
+    public WatermarkOptions? Watermark { get; set; }
 }
 
 public sealed class WorkerResponse
@@ -24,6 +43,7 @@ public sealed class WorkerResponse
     public int PageIndex { get; set; }
     public string? ImageBase64 { get; set; }
     public string? OutputFilePath { get; set; }
+    public string? OutputDirectory { get; set; }
     public List<string>? OutputFiles { get; set; }
 
     public static WorkerResponse Ok(
@@ -32,6 +52,7 @@ public sealed class WorkerResponse
         int pageIndex = 0,
         string? imageBase64 = null,
         string? outputFilePath = null,
+        string? outputDirectory = null,
         List<string>? outputFiles = null) =>
         new()
         {
@@ -41,6 +62,7 @@ public sealed class WorkerResponse
             PageIndex = pageIndex,
             ImageBase64 = imageBase64,
             OutputFilePath = outputFilePath,
+            OutputDirectory = outputDirectory,
             OutputFiles = outputFiles
         };
 

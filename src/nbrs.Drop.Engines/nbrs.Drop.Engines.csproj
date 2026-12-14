@@ -7,6 +7,8 @@
   <ItemGroup>
     <PackageReference Include="PDFiumCore" Version="157.0.8100" />
     <PackageReference Include="QPdfNet" Version="1.7.3" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
   </ItemGroup>
 
   <PropertyGroup>

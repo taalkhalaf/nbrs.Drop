@@ -30,6 +30,9 @@ public partial class FloatingIconWindow : Window
     private PdfSplitWindow? _activeSplitWindow;
     private PdfMergeWindow? _activeMergeWindow;
     private BatchRenameWindow? _activeRenameWindow;
+    private PdfOrganizeWindow? _activeOrganizeWindow;
+    private PdfSecurityWindow? _activeSecurityWindow;
+    private PdfWatermarkWindow? _activeWatermarkWindow;
 
     public FloatingIconWindow()
     {
@@ -309,6 +312,9 @@ public partial class FloatingIconWindow : Window
             OpenPdfSplitWindow,
             OpenPdfMergeWindow,
             OpenBatchRenameWindow,
+            OpenPdfOrganizeWindow,
+            OpenPdfSecurityWindow,
+            OpenPdfWatermarkWindow,
             EnterReadyToDragState,
             ClearReadyToDragState)
         {
@@ -364,6 +370,48 @@ public partial class FloatingIconWindow : Window
         _activeRenameWindow.Closed += (_, _) => _activeRenameWindow = null;
         _activeRenameWindow.Show();
         _activeRenameWindow.Activate();
+    }
+
+    private void OpenPdfOrganizeWindow(string pdfPath)
+    {
+        if (_activeOrganizeWindow is { IsVisible: true })
+        {
+            _activeOrganizeWindow.Activate();
+            return;
+        }
+
+        _activeOrganizeWindow = new PdfOrganizeWindow(pdfPath, EnterReadyToDragState);
+        _activeOrganizeWindow.Closed += (_, _) => _activeOrganizeWindow = null;
+        _activeOrganizeWindow.Show();
+        _activeOrganizeWindow.Activate();
+    }
+
+    private void OpenPdfSecurityWindow(string pdfPath)
+    {
+        if (_activeSecurityWindow is { IsVisible: true })
+        {
+            _activeSecurityWindow.Activate();
+            return;
+        }
+
+        _activeSecurityWindow = new PdfSecurityWindow(pdfPath, EnterReadyToDragState);
+        _activeSecurityWindow.Closed += (_, _) => _activeSecurityWindow = null;
+        _activeSecurityWindow.Show();
+        _activeSecurityWindow.Activate();
+    }
+
+    private void OpenPdfWatermarkWindow(string pdfPath)
+    {
+        if (_activeWatermarkWindow is { IsVisible: true })
+        {
+            _activeWatermarkWindow.Activate();
+            return;
+        }
+
+        _activeWatermarkWindow = new PdfWatermarkWindow(pdfPath, EnterReadyToDragState);
+        _activeWatermarkWindow.Closed += (_, _) => _activeWatermarkWindow = null;
+        _activeWatermarkWindow.Show();
+        _activeWatermarkWindow.Activate();
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)

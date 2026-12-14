@@ -98,6 +98,92 @@ while (await Console.In.ReadLineAsync() is { } line)
                 response = WorkerResponse.Ok(request.Id, outputFilePath: zipPath);
                 break;
 
+            case "compress_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var compressedPath = PdfCompressEngine.Compress(
+                    request.FilePath,
+                    request.CompressionLevel ?? "Medium",
+                    request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: compressedPath);
+                break;
+
+            case "pdf_to_images":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var (imgDir, imgFiles) = PdfToImagesEngine.Export(
+                    request.FilePath,
+                    request.ImageFormat ?? "jpg");
+                response = WorkerResponse.Ok(request.Id, outputDirectory: imgDir, outputFiles: imgFiles);
+                break;
+
+            case "organize_pdf":
+                var orgSource = !string.IsNullOrWhiteSpace(request.FilePath) ? request.FilePath : activePdfPath;
+                if (string.IsNullOrWhiteSpace(orgSource) || request.OrganizePages is null)
+                {
+                    response = WorkerResponse.Fail(request.Id, "بيانات تنظيم الصفحات غير مكتملة.");
+                    break;
+                }
+
+                var organizedPath = PdfOrganizeEngine.Organize(orgSource, request.OrganizePages, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: organizedPath);
+                break;
+
+            case "flatten_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var flattenedPath = PdfTransformEngine.Flatten(request.FilePath, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: flattenedPath);
+                break;
+
+            case "grayscale_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var grayPath = PdfTransformEngine.ConvertToGrayscale(request.FilePath, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: grayPath);
+                break;
+
+            case "security_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var secPath = string.Equals(request.SecurityAction, "unlock", StringComparison.OrdinalIgnoreCase)
+                    ? PdfTransformEngine.Unlock(request.FilePath, request.Password ?? string.Empty, request.OutputFilePath)
+                    : PdfTransformEngine.Protect(request.FilePath, request.Password ?? string.Empty, request.OwnerPassword, request.OutputFilePath);
+
+                response = WorkerResponse.Ok(request.Id, outputFilePath: secPath);
+                break;
+
+            case "watermark_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.Watermark is null)
+                {
+                    response = WorkerResponse.Fail(request.Id, "بيانات العلامة المائية غير مكتملة.");
+                    break;
+                }
+
+                var wmPath = PdfWatermarkEngine.Apply(request.FilePath, request.Watermark, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: wmPath);
+                break;
+
             case "shutdown":
                 response = WorkerResponse.Ok(request.Id);
                 shouldExit = true;

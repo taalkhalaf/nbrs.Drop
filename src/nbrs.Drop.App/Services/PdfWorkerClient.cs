@@ -125,6 +125,114 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ ZIP.");
     }
 
+    public async Task<string> CompressPdfAsync(
+        string filePath,
+        string level,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "compress_pdf",
+            FilePath = filePath,
+            CompressionLevel = level
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف المضغوط.");
+    }
+
+    public async Task<(string OutputDirectory, IReadOnlyList<string> OutputFiles)> ExportPdfToImagesAsync(
+        string filePath,
+        string format,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "pdf_to_images",
+            FilePath = filePath,
+            ImageFormat = format
+        }, cancellationToken);
+
+        return (
+            response.OutputDirectory ?? throw new InvalidOperationException("لم يُرجع مجلد الصور."),
+            response.OutputFiles ?? new List<string>());
+    }
+
+    public async Task<string> OrganizePdfAsync(
+        string filePath,
+        List<OrganizePageInstruction> pages,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "organize_pdf",
+            FilePath = filePath,
+            OrganizePages = pages
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف المنظم.");
+    }
+
+    public async Task<string> FlattenPdfAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "flatten_pdf",
+            FilePath = filePath
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف المسطح.");
+    }
+
+    public async Task<string> GrayscalePdfAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "grayscale_pdf",
+            FilePath = filePath
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف الرمادي.");
+    }
+
+    public async Task<string> SecurityPdfAsync(
+        string filePath,
+        string action,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "security_pdf",
+            FilePath = filePath,
+            SecurityAction = action,
+            Password = password
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف الناتج.");
+    }
+
+    public async Task<string> WatermarkPdfAsync(
+        string filePath,
+        WatermarkOptions options,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "watermark_pdf",
+            FilePath = filePath,
+            Watermark = options
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف الموسوم.");
+    }
+
     private async Task<WorkerResponse> SendAsync(WorkerRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

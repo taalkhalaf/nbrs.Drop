@@ -240,49 +240,60 @@
                     <Separator Background="#14FFFFFF" Margin="6,8" />
 
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="ضغط الحجم"
-                            Click="PlaceholderAction_Click">
+                            Click="ToggleCompressSubmenu_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="ArrowMinimize24" FontSize="17" Foreground="#D1D5DB" />
-                            <TextBlock Grid.Column="1" Text="ضغط الحجم (إيميل / متوسط / خفيف)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="ضغط الحجم" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#9CA3AF" />
                         </Grid>
                     </Button>
 
+                    <StackPanel x:Name="CompressSubmenu" Visibility="Collapsed" Orientation="Horizontal" Margin="26,4,4,6">
+                        <ui:Button Appearance="Secondary" Content="عالٍ (إيميل)" Padding="9,4" FontSize="11" Margin="0,0,5,0" Tag="High" Click="CompressLevel_Click" />
+                        <ui:Button Appearance="Secondary" Content="متوسط" Padding="9,4" FontSize="11" Margin="0,0,5,0" Tag="Medium" Click="CompressLevel_Click" />
+                        <ui:Button Appearance="Secondary" Content="خفيف" Padding="9,4" FontSize="11" Tag="Low" Click="CompressLevel_Click" />
+                    </StackPanel>
+
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="تحويل إلى صور"
-                            Click="PlaceholderAction_Click">
+                            Click="ToggleImagesSubmenu_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="ImageMultiple24" FontSize="17" Foreground="#D1D5DB" />
-                            <TextBlock Grid.Column="1" Text="تحويل إلى صور (JPG / PNG)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="تحويل إلى صور" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#9CA3AF" />
                         </Grid>
                     </Button>
 
+                    <StackPanel x:Name="ImagesSubmenu" Visibility="Collapsed" Orientation="Horizontal" Margin="26,4,4,6">
+                        <ui:Button Appearance="Secondary" Content="تصدير JPG" Padding="11,4" FontSize="11" Margin="0,0,6,0" Tag="jpg" Click="ExportImages_Click" />
+                        <ui:Button Appearance="Secondary" Content="تصدير PNG" Padding="11,4" FontSize="11" Tag="png" Click="ExportImages_Click" />
+                    </StackPanel>
+
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="تعديل سريع للصفحات"
-                            Click="PlaceholderAction_Click">
+                            Click="OrganizePages_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="DocumentEdit24" FontSize="17" Foreground="#D1D5DB" />
-                            <TextBlock Grid.Column="1" Text="تعديل سريع للصفحات" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="تنظيم الصفحات (حذف / تدوير / ترتيب)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
 
                     <Separator Background="#14FFFFFF" Margin="6,8" />
 
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="تسطيح الملف"
-                            Click="PlaceholderAction_Click">
+                            Click="FlattenPdf_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -294,28 +305,38 @@
                     </Button>
 
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="تحويل للأبيض والأسود"
-                            Click="PlaceholderAction_Click">
+                            Click="GrayscalePdf_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="ColorBackground24" FontSize="17" Foreground="#D1D5DB" />
-                            <TextBlock Grid.Column="1" Text="تحويل للأبيض والأسود" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="تحويل للأبيض والأسود (Grayscale)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
 
                     <Button Style="{StaticResource MenuActionButtonStyle}"
-                            Tag="الحماية والعلامة المائية"
-                            Click="PlaceholderAction_Click">
+                            Click="SecurityPdf_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="ShieldLock24" FontSize="17" Foreground="#D1D5DB" />
-                            <TextBlock Grid.Column="1" Text="الحماية والعلامة المائية والترقيم" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="الحماية وكلمة المرور (وضع / فك)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="WatermarkPdf_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="TextFont24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="العلامة المائية والترقيم العربي" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
                 </StackPanel>
@@ -467,10 +488,20 @@
                         Background="#1E5B9BFF"
                         BorderBrush="#335B9BFF"
                         BorderThickness="1">
-                    <TextBlock x:Name="PreviewNoticeText"
-                               FontSize="11.5"
-                               Foreground="#BFDBFE"
-                               TextWrapping="Wrap" />
+                    <StackPanel>
+                        <TextBlock x:Name="PreviewNoticeText"
+                                   FontSize="11.5"
+                                   Foreground="#BFDBFE"
+                                   TextWrapping="Wrap" />
+                        <ui:Button x:Name="OpenExportFolderButton"
+                                   Visibility="Collapsed"
+                                   Appearance="Primary"
+                                   Content="فتح مجلد الصور"
+                                   Padding="10,4"
+                                   FontSize="11"
+                                   Margin="0,6,0,0"
+                                   Click="OpenExportFolder_Click" />
+                    </StackPanel>
                 </Border>
             </StackPanel>
         </Border>

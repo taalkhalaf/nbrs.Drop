@@ -1,0 +1,172 @@
+<ui:FluentWindow x:Class="nbrs.Drop.App.Views.PdfOrganizeWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="nbrs.Drop — تنظيم صفحات PDF"
+                 Width="980"
+                 Height="680"
+                 MinWidth="760"
+                 MinHeight="520"
+                 FlowDirection="RightToLeft"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Acrylic"
+                 WindowCornerPreference="Round"
+                 Loaded="Window_Loaded"
+                 Closed="Window_Closed">
+
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </ui:FluentWindow.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="nbrs.Drop — تنظيم الصفحات (حذف، تدوير، إعادة ترتيب)"
+                     ShowMaximize="True"
+                     ShowMinimize="True"
+                     Padding="14,6">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="DocumentEdit24" Foreground="#60A5FA" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Border Grid.Row="1"
+                Margin="20,4,20,10"
+                Padding="14,10"
+                CornerRadius="14"
+                Background="{StaticResource GlassCardBrush}"
+                BorderBrush="{StaticResource SubtleBorderBrush}"
+                BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock x:Name="FileHeaderText"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="#F9FAFB" />
+                    <TextBlock Text="اسحب البطاقات لإعادة الترتيب، أو دوّر واحذف الصفحات غير المطلوبة ثم احفظ:"
+                               FontSize="11.5"
+                               Foreground="{StaticResource MutedTextBrush}" />
+                </StackPanel>
+
+                <ui:Button Grid.Column="1"
+                           Appearance="Secondary"
+                           Content="إعادة تحميل الكل"
+                           Margin="0,0,10,0"
+                           Click="ResetAll_Click" />
+
+                <ui:Button x:Name="SaveButton"
+                           Grid.Column="2"
+                           Appearance="Primary"
+                           Icon="{ui:SymbolIcon Save24}"
+                           Content="حفظ الملف المنظم"
+                           Padding="18,9"
+                           Click="Save_Click" />
+            </Grid>
+        </Border>
+
+        <ListBox x:Name="PagesListBox"
+                 Grid.Row="2"
+                 Margin="16,0,16,10"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 AllowDrop="True"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 PreviewMouseLeftButtonDown="PagesListBox_PreviewMouseLeftButtonDown"
+                 PreviewMouseMove="PagesListBox_PreviewMouseMove"
+                 DragOver="PagesListBox_DragOver"
+                 Drop="PagesListBox_Drop">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel HorizontalAlignment="Center" />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Width="210"
+                            Margin="6"
+                            Padding="10"
+                            CornerRadius="14"
+                            Background="{StaticResource GlassCardBrush}"
+                            BorderBrush="{StaticResource SubtleBorderBrush}"
+                            BorderThickness="1">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding OriginalPageNumber, StringFormat='صفحة {0}'}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#E5E7EB"
+                                           VerticalAlignment="Center" />
+                                <ui:Button Grid.Column="1"
+                                           Appearance="Transparent"
+                                           Icon="{ui:SymbolIcon Delete20}"
+                                           Padding="5"
+                                           Tag="{Binding}"
+                                           Click="DeletePage_Click"
+                                           ToolTip="حذف الصفحة" />
+                            </Grid>
+
+                            <Border Height="175"
+                                    CornerRadius="10"
+                                    Background="#111318"
+                                    Padding="4"
+                                    Margin="0,0,0,8">
+                                <Grid>
+                                    <Image Source="{Binding Thumbnail}"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.LayoutTransform>
+                                            <RotateTransform Angle="{Binding RotationDegrees}" />
+                                        </Image.LayoutTransform>
+                                    </Image>
+                                    <ui:ProgressRing Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"
+                                                     IsIndeterminate="True"
+                                                     Width="24"
+                                                     Height="24" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <ui:Button Appearance="Secondary"
+                                           Icon="{ui:SymbolIcon ArrowRotateCounterclockwise20}"
+                                           Padding="8,5"
+                                           Margin="0,0,6,0"
+                                           Tag="{Binding}"
+                                           Click="RotateLeft_Click"
+                                           ToolTip="تدوير يسار 90°" />
+                                <ui:Button Appearance="Secondary"
+                                           Icon="{ui:SymbolIcon ArrowRotateClockwise20}"
+                                           Padding="8,5"
+                                           Tag="{Binding}"
+                                           Click="RotateRight_Click"
+                                           ToolTip="تدوير يمين 90°" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="StatusText"
+                   Grid.Row="3"
+                   Margin="20,0,20,14"
+                   FontSize="12"
+                   Foreground="#93C5FD" />
+    </Grid>
+</ui:FluentWindow>
