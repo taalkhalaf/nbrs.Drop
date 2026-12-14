@@ -1,0 +1,288 @@
+using SkiaSharp;
+
+namespace nbrs.Drop.Engines.Imaging;
+
+/// <summary>
+/// Local image conversion, resizing, EXIF stripping, and Image-to-PDF merging using SkiaSharp.
+/// </summary>
+public static class ImageToolsEngine
+{
+    public static List<string> ConvertFormat(IReadOnlyList<string> inputPaths, string format)
+    {
+        var lower = format.ToLowerInvariant();
+        if (lower is not ("jpg" or "jpeg" or "png" or "webp" or "ico"))
+        {
+            throw new InvalidOperationException($"صيغة غير مدعومة: {format}");
+        }
+
+        var ext = lower switch
+        {
+            "jpg" or "jpeg" => ".jpg",
+            "png" => ".png",
+            "webp" => ".webp",
+            "ico" => ".ico",
+            _ => ".jpg"
+        };
+
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var outPath = ResolveUniquePath(dir, baseName, ext);
+
+            using var bitmap = DecodeOrientedBitmap(path);
+            if (ext == ".ico")
+            {
+                SaveAsIco(bitmap, outPath);
+            }
+            else
+            {
+                var skFormat = ext switch
+                {
+                    ".png" => SKEncodedImageFormat.Png,
+                    ".webp" => SKEncodedImageFormat.Webp,
+                    _ => SKEncodedImageFormat.Jpeg
+                };
+                SaveBitmap(bitmap, outPath, skFormat, ext == ".png" ? 100 : 90);
+            }
+
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    public static List<string> Resize(
+        IReadOnlyList<string> inputPaths,
+        string mode,
+        int customWidth = 0,
+        int customHeight = 0)
+    {
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            using var bitmap = DecodeOrientedBitmap(path);
+            int targetW;
+            int targetH;
+
+            if (string.Equals(mode, "50%", StringComparison.OrdinalIgnoreCase))
+            {
+                targetW = Math.Max(1, bitmap.Width / 2);
+                targetH = Math.Max(1, bitmap.Height / 2);
+            }
+            else if (string.Equals(mode, "1080px", StringComparison.OrdinalIgnoreCase))
+            {
+                targetW = Math.Min(1080, bitmap.Width);
+                targetH = Math.Max(1, (int)Math.Round(bitmap.Height * ((double)targetW / bitmap.Width)));
+            }
+            else
+            {
+                if (customWidth <= 0 && customHeight <= 0)
+                {
+                    throw new InvalidOperationException("يرجى تحديد العرض أو الارتفاع المطلوب.");
+                }
+
+                if (customWidth > 0 && customHeight > 0)
+                {
+                    targetW = customWidth;
+                    targetH = customHeight;
+                }
+                else if (customWidth > 0)
+                {
+                    targetW = customWidth;
+                    targetH = Math.Max(1, (int)Math.Round(bitmap.Height * ((double)targetW / bitmap.Width)));
+                }
+                else
+                {
+                    targetH = customHeight;
+                    targetW = Math.Max(1, (int)Math.Round(bitmap.Width * ((double)targetH / bitmap.Height)));
+                }
+            }
+
+            using var resized = bitmap.Resize(new SKImageInfo(targetW, targetH), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+                ?? throw new InvalidOperationException("تعذر تغيير أبعاد الصورة.");
+
+            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            var skFormat = ext switch
+            {
+                ".png" => SKEncodedImageFormat.Png,
+                ".webp" => SKEncodedImageFormat.Webp,
+                _ => SKEncodedImageFormat.Jpeg
+            };
+            var outExt = skFormat == SKEncodedImageFormat.Png ? ".png" : (skFormat == SKEncodedImageFormat.Webp ? ".webp" : ".jpg");
+
+            var outPath = ResolveUniquePath(dir, $"{baseName}_مصغرة", outExt);
+            SaveBitmap(resized, outPath, skFormat, outExt == ".png" ? 100 : 90);
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    public static List<string> StripExif(IReadOnlyList<string> inputPaths)
+    {
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            // Decoding to raw pixels and re-encoding drops all EXIF/IPTC/XMP metadata
+            using var bitmap = DecodeOrientedBitmap(path);
+            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            var skFormat = ext switch
+            {
+                ".png" => SKEncodedImageFormat.Png,
+                ".webp" => SKEncodedImageFormat.Webp,
+                _ => SKEncodedImageFormat.Jpeg
+            };
+            var outExt = skFormat == SKEncodedImageFormat.Png ? ".png" : (skFormat == SKEncodedImageFormat.Webp ? ".webp" : ".jpg");
+
+            var outPath = ResolveUniquePath(dir, $"{baseName}_بدون_بيانات", outExt);
+            SaveBitmap(bitmap, outPath, skFormat, outExt == ".png" ? 100 : 92);
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    public static string ImagesToPdf(IReadOnlyList<string> inputPaths, string? outputPdfPath = null)
+    {
+        if (inputPaths.Count == 0)
+        {
+            throw new InvalidOperationException("لا توجد صور للدمج.");
+        }
+
+        var firstDir = Path.GetDirectoryName(inputPaths[0]) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var baseName = inputPaths.Count == 1
+            ? Path.GetFileNameWithoutExtension(inputPaths[0])
+            : $"صور_مدمجة_{DateTime.Now:yyyyMMdd}";
+
+        var targetPath = string.IsNullOrWhiteSpace(outputPdfPath)
+            ? ResolveUniquePath(firstDir, baseName, ".pdf")
+            : outputPdfPath;
+
+        using var doc = SKDocument.CreatePdf(targetPath);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            using var skBitmap = DecodeOrientedBitmap(path);
+            const float pageW = 595f;
+            var pageH = pageW * ((float)skBitmap.Height / skBitmap.Width);
+
+            using var canvas = doc.BeginPage(pageW, pageH);
+            using var skImage = SKImage.FromBitmap(skBitmap);
+            canvas.DrawImage(
+                skImage,
+                new SKRect(0, 0, pageW, pageH),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            doc.EndPage();
+        }
+
+        doc.Close();
+        return targetPath;
+    }
+
+    private static SKBitmap DecodeOrientedBitmap(string path)
+    {
+        using var codec = SKCodec.Create(path)
+            ?? throw new InvalidOperationException($"تعذر قراءة الصورة: {Path.GetFileName(path)}");
+
+        var info = codec.Info;
+        var bitmap = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var result = codec.GetPixels(bitmap.Info, bitmap.GetPixels());
+        if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
+        {
+            bitmap.Dispose();
+            throw new InvalidOperationException($"تعذر فك ترميز الصورة: {Path.GetFileName(path)}");
+        }
+
+        return bitmap;
+    }
+
+    private static void SaveBitmap(SKBitmap bitmap, string outPath, SKEncodedImageFormat format, int quality)
+    {
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(format, quality);
+        using var fs = File.Create(outPath);
+        data.SaveTo(fs);
+    }
+
+    private static void SaveAsIco(SKBitmap bitmap, string outPath)
+    {
+        SKBitmap? resized = null;
+        var target = bitmap;
+        if (bitmap.Width > 256 || bitmap.Height > 256)
+        {
+            var scale = Math.Min(256.0 / bitmap.Width, 256.0 / bitmap.Height);
+            var w = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
+            var h = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
+            resized = bitmap.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            if (resized is not null)
+            {
+                target = resized;
+            }
+        }
+
+        try
+        {
+            using var image = SKImage.FromBitmap(target);
+            using var pngData = image.Encode(SKEncodedImageFormat.Png, 100);
+            var pngBytes = pngData.ToArray();
+
+            using var fs = File.Create(outPath);
+            using var writer = new BinaryWriter(fs);
+
+            writer.Write((short)0);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write((byte)(target.Width >= 256 ? 0 : target.Width));
+            writer.Write((byte)(target.Height >= 256 ? 0 : target.Height));
+            writer.Write((byte)0);
+            writer.Write((byte)0);
+            writer.Write((short)1);
+            writer.Write((short)32);
+            writer.Write(pngBytes.Length);
+            writer.Write(22);
+            writer.Write(pngBytes);
+        }
+        finally
+        {
+            resized?.Dispose();
+        }
+    }
+
+    private static string ResolveUniquePath(string directory, string baseName, string extension)
+    {
+        var candidate = Path.Combine(directory, $"{baseName}{extension}");
+        var counter = 2;
+        while (File.Exists(candidate))
+        {
+            candidate = Path.Combine(directory, $"{baseName} ({counter}){extension}");
+            counter++;
+        }
+
+        return candidate;
+    }
+}

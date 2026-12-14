@@ -341,6 +341,98 @@
                     </Button>
                 </StackPanel>
 
+                <!-- Images Actions Panel -->
+                <StackPanel x:Name="ImagesPanel" Visibility="Collapsed">
+                    <Button Style="{StaticResource PrimaryMenuActionButtonStyle}"
+                            Click="ScanToPdf_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="ScanDash24" FontSize="18" Foreground="#93C5FD" />
+                            <StackPanel Grid.Column="1" Margin="10,0">
+                                <TextBlock Text="قص وتحسين كمستند (Scan to PDF)" FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                <TextBlock Text="قص منظور 4 نقاط + فلاتر + A4 PDF" FontSize="11" Foreground="#BFDBFE" Opacity="0.85" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <Separator Background="#14FFFFFF" Margin="6,8" />
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="ToggleConvertImageSubmenu_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="ImageArrowCounterclockwise24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="تحويل الصيغة الفوري" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#9CA3AF" />
+                        </Grid>
+                    </Button>
+
+                    <WrapPanel x:Name="ConvertImageSubmenu" Visibility="Collapsed" Margin="22,4,4,6">
+                        <ui:Button Appearance="Secondary" Content="JPG" Padding="10,4" FontSize="11" Margin="0,0,5,4" Tag="jpg" Click="ConvertImageFormat_Click" />
+                        <ui:Button Appearance="Secondary" Content="PNG" Padding="10,4" FontSize="11" Margin="0,0,5,4" Tag="png" Click="ConvertImageFormat_Click" />
+                        <ui:Button Appearance="Secondary" Content="WebP" Padding="10,4" FontSize="11" Margin="0,0,5,4" Tag="webp" Click="ConvertImageFormat_Click" />
+                        <ui:Button Appearance="Secondary" Content="ICO" Padding="10,4" FontSize="11" Margin="0,0,0,4" Tag="ico" Click="ConvertImageFormat_Click" />
+                    </WrapPanel>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="ToggleResizeImageSubmenu_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="ResizeImage24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="تغيير الأبعاد وتقليل الحجم" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown16" FontSize="12" Foreground="#9CA3AF" />
+                        </Grid>
+                    </Button>
+
+                    <StackPanel x:Name="ResizeImageSubmenu" Visibility="Collapsed" Margin="22,4,4,6">
+                        <WrapPanel>
+                            <ui:Button Appearance="Secondary" Content="50%" Padding="10,4" FontSize="11" Margin="0,0,5,4" Tag="50%" Click="ResizeImagePreset_Click" />
+                            <ui:Button Appearance="Secondary" Content="1080px" Padding="10,4" FontSize="11" Margin="0,0,5,4" Tag="1080px" Click="ResizeImagePreset_Click" />
+                            <ui:Button Appearance="Secondary" Content="مقاس مخصص" Padding="10,4" FontSize="11" Margin="0,0,0,4" Click="ToggleCustomResize_Click" />
+                        </WrapPanel>
+                        <StackPanel x:Name="CustomResizePanel" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
+                            <ui:TextBox x:Name="CustomWidthBox" Width="74" PlaceholderText="العرض" Margin="0,0,5,0" FontSize="11" />
+                            <ui:TextBox x:Name="CustomHeightBox" Width="74" PlaceholderText="الارتفاع" Margin="0,0,5,0" FontSize="11" />
+                            <ui:Button Appearance="Primary" Content="تطبيق" Padding="10,4" FontSize="11" Click="ApplyCustomResize_Click" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="StripExif_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="EyeOff20" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="مسح البيانات الوصفية (Strip EXIF)" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+
+                    <Button Style="{StaticResource MenuActionButtonStyle}"
+                            Click="ImagesToPdf_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="DocumentPdf24" FontSize="17" Foreground="#D1D5DB" />
+                            <TextBlock Grid.Column="1" Text="دمج الصور في ملف PDF واحد" FontSize="12.5" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+
                 <!-- Multi-File Actions Panel -->
                 <StackPanel x:Name="MultiFilePanel" Visibility="Collapsed">
                     <Button x:Name="InstantMergeButton"

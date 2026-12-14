@@ -1,0 +1,189 @@
+<ui:FluentWindow x:Class="nbrs.Drop.App.Views.ImageScanWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="nbrs.Drop — قص وتحسين كمستند (Scan to PDF)"
+                 Width="1040"
+                 Height="740"
+                 MinWidth="840"
+                 MinHeight="580"
+                 FlowDirection="RightToLeft"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Acrylic"
+                 WindowCornerPreference="Round"
+                 Loaded="Window_Loaded"
+                 Closed="Window_Closed">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="nbrs.Drop — قص وتحسين كمستند (Scan to PDF)"
+                     ShowMaximize="True"
+                     ShowMinimize="True"
+                     Padding="14,6">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="ScanDash24" Foreground="#60A5FA" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Top Controls Bar -->
+        <Border Grid.Row="1"
+                Margin="20,4,20,10"
+                Padding="14,10"
+                CornerRadius="14"
+                Background="{StaticResource GlassCardBrush}"
+                BorderBrush="{StaticResource SubtleBorderBrush}"
+                BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Multi-image navigation & Rotate -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button x:Name="PrevBtn"
+                               Appearance="Secondary"
+                               Icon="{ui:SymbolIcon ChevronRight16}"
+                               Padding="8,7"
+                               Click="PrevImage_Click" />
+                    <TextBlock x:Name="PageCounterText"
+                               Text="1 / 1"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="#F9FAFB"
+                               VerticalAlignment="Center"
+                               Margin="10,0" />
+                    <ui:Button x:Name="NextBtn"
+                               Appearance="Secondary"
+                               Icon="{ui:SymbolIcon ChevronLeft16}"
+                               Padding="8,7"
+                               Margin="0,0,12,0"
+                               Click="NextImage_Click" />
+
+                    <ui:Button Appearance="Secondary"
+                               Icon="{ui:SymbolIcon ArrowRotateClockwise20}"
+                               Content="تدوير 90°"
+                               Padding="11,7"
+                               Click="Rotate_Click" />
+                </StackPanel>
+
+                <!-- 3 Document Filters -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <RadioButton x:Name="FilterOriginal"
+                                 Content="أصلي"
+                                 GroupName="ScanFilter"
+                                 Tag="Original"
+                                 Checked="FilterChanged"
+                                 Margin="0,0,12,0" />
+                    <RadioButton x:Name="FilterEnhanced"
+                                 Content="مستند ملوّن واضح"
+                                 GroupName="ScanFilter"
+                                 Tag="EnhancedColor"
+                                 IsChecked="True"
+                                 Checked="FilterChanged"
+                                 Margin="0,0,12,0" />
+                    <RadioButton x:Name="FilterBW"
+                                 Content="أبيض وأسود حاد"
+                                 GroupName="ScanFilter"
+                                 Tag="SharpBW"
+                                 Checked="FilterChanged" />
+                </StackPanel>
+
+                <!-- Preview & Export A4 PDF -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button x:Name="TogglePreviewBtn"
+                               Appearance="Secondary"
+                               Content="معاينة الفلتر والقص"
+                               Padding="12,8"
+                               Margin="0,0,8,0"
+                               Click="TogglePreview_Click" />
+                    <ui:Button x:Name="ExportPdfBtn"
+                               Appearance="Primary"
+                               Icon="{ui:SymbolIcon DocumentPdf24}"
+                               Content="حفظ كـ A4 PDF"
+                               Padding="16,9"
+                               Click="ExportPdf_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Main Workspace: 4-Point Cropper & Loupe -->
+        <Grid Grid.Row="2" Margin="20,0,20,10">
+            <Border CornerRadius="16"
+                    Background="#101217"
+                    BorderBrush="{StaticResource SubtleBorderBrush}"
+                    BorderThickness="1"
+                    Padding="16">
+                <Grid>
+                    <!-- Interactive 4-Point Crop View -->
+                    <Grid x:Name="CropContainer" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Image x:Name="SourceImage"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SizeChanged="SourceImage_SizeChanged" />
+
+                        <Canvas x:Name="CropCanvas"
+                                FlowDirection="LeftToRight"
+                                Width="{Binding ActualWidth, ElementName=SourceImage}"
+                                Height="{Binding ActualHeight, ElementName=SourceImage}"
+                                Background="Transparent">
+                            <Polygon x:Name="CropPolygon"
+                                     Stroke="#60A5FA"
+                                     StrokeThickness="2"
+                                     Fill="#1A60A5FA"
+                                     IsHitTestVisible="False" />
+
+                            <Ellipse x:Name="Handle0" Width="20" Height="20" Fill="#3B82F6" Stroke="#FFFFFF" StrokeThickness="2.5" Cursor="SizeAll" Tag="0" MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp" />
+                            <Ellipse x:Name="Handle1" Width="20" Height="20" Fill="#3B82F6" Stroke="#FFFFFF" StrokeThickness="2.5" Cursor="SizeAll" Tag="1" MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp" />
+                            <Ellipse x:Name="Handle2" Width="20" Height="20" Fill="#3B82F6" Stroke="#FFFFFF" StrokeThickness="2.5" Cursor="SizeAll" Tag="2" MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp" />
+                            <Ellipse x:Name="Handle3" Width="20" Height="20" Fill="#3B82F6" Stroke="#FFFFFF" StrokeThickness="2.5" Cursor="SizeAll" Tag="3" MouseLeftButtonDown="Handle_MouseDown" MouseMove="Handle_MouseMove" MouseLeftButtonUp="Handle_MouseUp" />
+                        </Canvas>
+                    </Grid>
+
+                    <!-- Processed Result Preview View -->
+                    <Image x:Name="ProcessedPreviewImage"
+                           Visibility="Collapsed"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+
+                    <!-- Magnifying Loupe (shown while dragging a corner handle) -->
+                    <Border x:Name="LoupeBorder"
+                            Visibility="Collapsed"
+                            Width="136"
+                            Height="136"
+                            CornerRadius="68"
+                            BorderBrush="#60A5FA"
+                            BorderThickness="3"
+                            Background="#111318"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Margin="12"
+                            ClipToBounds="True"
+                            IsHitTestVisible="False">
+                        <Grid>
+                            <Image x:Name="LoupeImage" Stretch="None" />
+                            <Line X1="68" Y1="52" X2="68" Y2="84" Stroke="#EF4444" StrokeThickness="1.5" />
+                            <Line X1="52" Y1="68" X2="84" Y2="68" Stroke="#EF4444" StrokeThickness="1.5" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="StatusText"
+                   Grid.Row="3"
+                   Margin="20,0,20,14"
+                   FontSize="12"
+                   Foreground="#93C5FD"
+                   Text="اسحب زوايا المستند الأربع لضبط القص، ثم اختر الفلتر واضغط حفظ كـ A4 PDF." />
+    </Grid>
+</ui:FluentWindow>

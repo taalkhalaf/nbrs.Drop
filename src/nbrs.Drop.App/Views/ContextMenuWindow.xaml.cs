@@ -21,6 +21,7 @@ public partial class ContextMenuWindow : Window
     private readonly Action<string> _onOpenPdfOrganize;
     private readonly Action<string> _onOpenPdfSecurity;
     private readonly Action<string> _onOpenPdfWatermark;
+    private readonly Action<IReadOnlyList<string>> _onOpenImageScan;
     private readonly Action<string> _onReadyToDrag;
     private readonly Action _onDismissReady;
 
@@ -39,6 +40,7 @@ public partial class ContextMenuWindow : Window
         Action<string> onOpenPdfOrganize,
         Action<string> onOpenPdfSecurity,
         Action<string> onOpenPdfWatermark,
+        Action<IReadOnlyList<string>> onOpenImageScan,
         Action<string> onReadyToDrag,
         Action onDismissReady)
     {
@@ -50,6 +52,7 @@ public partial class ContextMenuWindow : Window
         _onOpenPdfOrganize = onOpenPdfOrganize;
         _onOpenPdfSecurity = onOpenPdfSecurity;
         _onOpenPdfWatermark = onOpenPdfWatermark;
+        _onOpenImageScan = onOpenImageScan;
         _onReadyToDrag = onReadyToDrag;
         _onDismissReady = onDismissReady;
         _context = context;
@@ -77,12 +80,24 @@ public partial class ContextMenuWindow : Window
             ReadyOutputBanner.Visibility = Visibility.Collapsed;
         }
 
-        // Switch between Single PDF and Multi-File menus
-        if (context.FilePaths.Count > 1)
+        // Switch between Single PDF, Images, and Multi-File menus
+        if (context.Kind == DroppedItemKind.Images)
+        {
+            KindBadgeText.Text = context.FilePaths.Count > 1 ? "صور" : "صورة";
+            SubtitleText.Text = context.FilePaths.Count > 1
+                ? $"{context.FilePaths.Count} صور محددة"
+                : "صورة واحدة • اختر إجراءً";
+            SinglePdfPanel.Visibility = Visibility.Collapsed;
+            MultiFilePanel.Visibility = Visibility.Collapsed;
+            ImagesPanel.Visibility = Visibility.Visible;
+            PreviewNoticeBorder.Visibility = Visibility.Collapsed;
+        }
+        else if (context.FilePaths.Count > 1)
         {
             KindBadgeText.Text = context.AllPdfs ? "PDF×" : "ملفات";
             SubtitleText.Text = $"{context.FilePaths.Count} عناصر محددة";
             SinglePdfPanel.Visibility = Visibility.Collapsed;
+            ImagesPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = Visibility.Visible;
 
             var canMerge = context.AllPdfs;
@@ -98,6 +113,7 @@ public partial class ContextMenuWindow : Window
                 : "اختر إجراءً أو أضفه للسلة المؤقتة";
 
             SinglePdfPanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Visible : Visibility.Collapsed;
+            ImagesPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Collapsed : Visibility.Visible;
             InstantMergeButton.Visibility = Visibility.Collapsed;
             ReorderMergeButton.Visibility = Visibility.Collapsed;
@@ -381,6 +397,98 @@ public partial class ContextMenuWindow : Window
             var outputPath = await action(worker);
             _onReadyToDrag(outputPath);
             SafeClose();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"حدث خطأ: {ex.Message}");
+        }
+    }
+
+    private void ScanToPdf_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenImageScan(_context.FilePaths.ToList());
+    }
+
+    private void ToggleConvertImageSubmenu_Click(object sender, RoutedEventArgs e)
+    {
+        ConvertImageSubmenu.Visibility = ConvertImageSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ToggleResizeImageSubmenu_Click(object sender, RoutedEventArgs e)
+    {
+        ResizeImageSubmenu.Visibility = ResizeImageSubmenu.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void ToggleCustomResize_Click(object sender, RoutedEventArgs e)
+    {
+        CustomResizePanel.Visibility = CustomResizePanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private async void ConvertImageFormat_Click(object sender, RoutedEventArgs e)
+    {
+        var format = (sender as FrameworkElement)?.Tag?.ToString() ?? "jpg";
+        await RunImageBatchWorkerAsync($"جارٍ التحويل إلى {format.ToUpperInvariant()}...", w => w.ConvertImagesAsync(_context.FilePaths.ToList(), format));
+    }
+
+    private async void ResizeImagePreset_Click(object sender, RoutedEventArgs e)
+    {
+        var mode = (sender as FrameworkElement)?.Tag?.ToString() ?? "50%";
+        await RunImageBatchWorkerAsync($"جارٍ تغيير الأبعاد ({mode})...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), mode));
+    }
+
+    private async void ApplyCustomResize_Click(object sender, RoutedEventArgs e)
+    {
+        int.TryParse(CustomWidthBox.Text, out var wVal);
+        int.TryParse(CustomHeightBox.Text, out var hVal);
+        if (wVal <= 0 && hVal <= 0)
+        {
+            ShowNotice("يرجى إدخال العرض أو الارتفاع بالأرقام.");
+            return;
+        }
+
+        await RunImageBatchWorkerAsync("جارٍ تغيير الأبعاد...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), "Custom", wVal, hVal));
+    }
+
+    private async void StripExif_Click(object sender, RoutedEventArgs e)
+    {
+        await RunImageBatchWorkerAsync("جارٍ مسح البيانات الوصفية (EXIF)...", w => w.StripExifAsync(_context.FilePaths.ToList()));
+    }
+
+    private async void ImagesToPdf_Click(object sender, RoutedEventArgs e)
+    {
+        await RunSinglePdfWorkerAsync("جارٍ دمج الصور في ملف PDF...", w => w.ImagesToPdfAsync(_context.FilePaths.ToList()));
+    }
+
+    private async Task RunImageBatchWorkerAsync(string status, Func<PdfWorkerClient, Task<IReadOnlyList<string>>> action)
+    {
+        try
+        {
+            ShowNotice(status);
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var outputs = await action(worker);
+
+            if (outputs.Count == 1)
+            {
+                _onReadyToDrag(outputs[0]);
+                SafeClose();
+            }
+            else if (outputs.Count > 1)
+            {
+                _lastExportFolder = Path.GetDirectoryName(outputs[0]);
+                PreviewNoticeText.Text = $"تمت معالجة {outputs.Count} صور بنجاح.";
+                OpenExportFolderButton.Content = "فتح المجلد";
+                OpenExportFolderButton.Visibility = Visibility.Visible;
+                PreviewNoticeBorder.Visibility = Visibility.Visible;
+            }
         }
         catch (Exception ex)
         {

@@ -33,6 +33,7 @@ public partial class FloatingIconWindow : Window
     private PdfOrganizeWindow? _activeOrganizeWindow;
     private PdfSecurityWindow? _activeSecurityWindow;
     private PdfWatermarkWindow? _activeWatermarkWindow;
+    private ImageScanWindow? _activeImageScanWindow;
 
     public FloatingIconWindow()
     {
@@ -315,6 +316,7 @@ public partial class FloatingIconWindow : Window
             OpenPdfOrganizeWindow,
             OpenPdfSecurityWindow,
             OpenPdfWatermarkWindow,
+            OpenImageScanWindow,
             EnterReadyToDragState,
             ClearReadyToDragState)
         {
@@ -412,6 +414,20 @@ public partial class FloatingIconWindow : Window
         _activeWatermarkWindow.Closed += (_, _) => _activeWatermarkWindow = null;
         _activeWatermarkWindow.Show();
         _activeWatermarkWindow.Activate();
+    }
+
+    private void OpenImageScanWindow(IReadOnlyList<string> imagePaths)
+    {
+        if (_activeImageScanWindow is { IsVisible: true })
+        {
+            _activeImageScanWindow.Activate();
+            return;
+        }
+
+        _activeImageScanWindow = new ImageScanWindow(imagePaths, EnterReadyToDragState);
+        _activeImageScanWindow.Closed += (_, _) => _activeImageScanWindow = null;
+        _activeImageScanWindow.Show();
+        _activeImageScanWindow.Activate();
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)

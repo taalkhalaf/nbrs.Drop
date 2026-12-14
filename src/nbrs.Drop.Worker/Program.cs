@@ -2,6 +2,7 @@
 using System.Text.Json;
 using nbrs.Drop.Core.Ipc;
 using nbrs.Drop.Engines.FileSystem;
+using nbrs.Drop.Engines.Imaging;
 using nbrs.Drop.Engines.Pdf;
 
 Console.InputEncoding = Encoding.UTF8;
@@ -182,6 +183,76 @@ while (await Console.In.ReadLineAsync() is { } line)
 
                 var wmPath = PdfWatermarkEngine.Apply(request.FilePath, request.Watermark, request.OutputFilePath);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: wmPath);
+                break;
+
+            case "convert_images":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(request.Id, "لا توجد صور للتحويل.");
+                    break;
+                }
+
+                var converted = ImageToolsEngine.ConvertFormat(request.InputFiles, request.ImageFormat ?? "jpg");
+                response = WorkerResponse.Ok(request.Id, outputFiles: converted);
+                break;
+
+            case "resize_images":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(request.Id, "لا توجد صور لتغيير أبعادها.");
+                    break;
+                }
+
+                var resized = ImageToolsEngine.Resize(
+                    request.InputFiles,
+                    request.ResizeMode ?? "50%",
+                    request.CustomWidth,
+                    request.CustomHeight);
+                response = WorkerResponse.Ok(request.Id, outputFiles: resized);
+                break;
+
+            case "strip_exif":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(request.Id, "لا توجد صور لمسح بياناتها.");
+                    break;
+                }
+
+                var stripped = ImageToolsEngine.StripExif(request.InputFiles);
+                response = WorkerResponse.Ok(request.Id, outputFiles: stripped);
+                break;
+
+            case "images_to_pdf":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(request.Id, "لا توجد صور للدمج.");
+                    break;
+                }
+
+                var imgPdfPath = ImageToolsEngine.ImagesToPdf(request.InputFiles, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: imgPdfPath);
+                break;
+
+            case "preview_scan":
+                if (request.ScanPage is null)
+                {
+                    response = WorkerResponse.Fail(request.Id, "بيانات معاينة المسح غير مكتملة.");
+                    break;
+                }
+
+                var previewBmp = DocumentScanEngine.PreviewScanBmp(request.ScanPage, request.MaxWidth);
+                response = WorkerResponse.Ok(request.Id, imageBase64: Convert.ToBase64String(previewBmp));
+                break;
+
+            case "export_scan_pdf":
+                if (request.ScanPages is null || request.ScanPages.Count == 0)
+                {
+                    response = WorkerResponse.Fail(request.Id, "لا توجد صفحات للتصدير.");
+                    break;
+                }
+
+                var scanPdfPath = DocumentScanEngine.ExportToA4Pdf(request.ScanPages, request.OutputFilePath);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: scanPdfPath);
                 break;
 
             case "shutdown":

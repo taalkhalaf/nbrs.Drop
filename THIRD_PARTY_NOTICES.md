@@ -6,8 +6,10 @@
 | :--- | :--- | :--- | :--- |
 | **WPF-UI** & **WPF-UI.Tray** | 4.3.0 | MIT License | Windows 11 Fluent Design UI controls, Acrylic/Mica backdrop, and theming |
 | **CommunityToolkit.Mvvm** | 8.4.2 | MIT License | MVVM source generators and observable helpers |
-| **PDFiumCore** (`bblanchon.PDFium.Win32`) | 157.0.8100 | Apache-2.0 / BSD-3-Clause (PDFium) | Fast local PDF page thumbnail rendering |
-| **QPdfNet** & **QPDF** | 1.7.3 (QPDF 11/30) | MIT License (QPdfNet) / Apache-2.0 (QPDF) | Local lossless PDF splitting and merging |
+| **PDFiumCore** (`bblanchon.PDFium.Win32`) | 157.0.8100 | Apache-2.0 / BSD-3-Clause (PDFium) | Fast local PDF page thumbnail rendering and image export |
+| **QPdfNet** & **QPDF** | 1.7.3 (QPDF 11/30) | MIT License (QPdfNet) / Apache-2.0 (QPDF) | Local lossless PDF splitting, merging, compression, flattening, and encryption |
+| **SkiaSharp** & **SkiaSharp.HarfBuzz** (`HarfBuzzSharp`) | 4.159.0 / 15.0.0.100 | MIT License | Image conversion, resizing, EXIF stripping, Grayscale PDF, and Arabic text shaping |
+| **OpenCvSharp4** (`OpenCvSharp4.runtime.win`) | 4.14.0 | Apache-2.0 License | 4-point perspective correction and document enhancement filters (Scan to PDF) |
 
 ---
 

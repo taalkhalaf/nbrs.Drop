@@ -233,6 +233,105 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف الموسوم.");
     }
 
+    public async Task<IReadOnlyList<string>> ConvertImagesAsync(
+        List<string> inputFiles,
+        string format,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "convert_images",
+            InputFiles = inputFiles,
+            ImageFormat = format
+        }, cancellationToken);
+
+        return response.OutputFiles ?? new List<string>();
+    }
+
+    public async Task<IReadOnlyList<string>> ResizeImagesAsync(
+        List<string> inputFiles,
+        string mode,
+        int customWidth = 0,
+        int customHeight = 0,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "resize_images",
+            InputFiles = inputFiles,
+            ResizeMode = mode,
+            CustomWidth = customWidth,
+            CustomHeight = customHeight
+        }, cancellationToken);
+
+        return response.OutputFiles ?? new List<string>();
+    }
+
+    public async Task<IReadOnlyList<string>> StripExifAsync(
+        List<string> inputFiles,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "strip_exif",
+            InputFiles = inputFiles
+        }, cancellationToken);
+
+        return response.OutputFiles ?? new List<string>();
+    }
+
+    public async Task<string> ImagesToPdfAsync(
+        List<string> inputFiles,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "images_to_pdf",
+            InputFiles = inputFiles
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF.");
+    }
+
+    public async Task<byte[]> PreviewScanAsync(
+        ScanPageSpec spec,
+        int maxWidth = 850,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "preview_scan",
+            ScanPage = spec,
+            MaxWidth = maxWidth
+        }, cancellationToken);
+
+        if (string.IsNullOrEmpty(response.ImageBase64))
+        {
+            throw new InvalidOperationException("لم تُرجع معاينة المستند.");
+        }
+
+        return Convert.FromBase64String(response.ImageBase64);
+    }
+
+    public async Task<string> ExportScanToPdfAsync(
+        List<ScanPageSpec> pages,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "export_scan_pdf",
+            ScanPages = pages
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF الممسوح.");
+    }
+
     private async Task<WorkerResponse> SendAsync(WorkerRequest request, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

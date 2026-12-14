@@ -4,6 +4,14 @@ public sealed record SplitPageInstruction(int PageNumber, string DesiredName);
 
 public sealed record OrganizePageInstruction(int PageNumber, int RotationDegrees);
 
+public sealed record ScanPoint(double X, double Y);
+
+public sealed record ScanPageSpec(
+    string ImagePath,
+    List<ScanPoint> Corners,
+    string Filter,
+    int RotationDegrees);
+
 public sealed class WatermarkOptions
 {
     public string? WatermarkText { get; set; }
@@ -28,10 +36,15 @@ public sealed class WorkerRequest
     public List<OrganizePageInstruction>? OrganizePages { get; set; }
     public string? CompressionLevel { get; set; }
     public string? ImageFormat { get; set; }
+    public string? ResizeMode { get; set; }
+    public int CustomWidth { get; set; }
+    public int CustomHeight { get; set; }
     public string? SecurityAction { get; set; }
     public string? Password { get; set; }
     public string? OwnerPassword { get; set; }
     public WatermarkOptions? Watermark { get; set; }
+    public ScanPageSpec? ScanPage { get; set; }
+    public List<ScanPageSpec>? ScanPages { get; set; }
 }
 
 public sealed class WorkerResponse
