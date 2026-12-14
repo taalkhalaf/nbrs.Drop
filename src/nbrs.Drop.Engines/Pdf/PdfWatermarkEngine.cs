@@ -1,5 +1,6 @@
 using System.Text;
 using nbrs.Drop.Core.Ipc;
+using nbrs.Drop.Engines.FileSystem;
 using PDFiumCore;
 using QPdfNet;
 using QPdfNet.Enums;
@@ -17,7 +18,8 @@ public static class PdfWatermarkEngine
     public static string Apply(
         string inputPdfPath,
         WatermarkOptions options,
-        string? outputFilePath = null)
+        string? outputFilePath = null,
+        string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
@@ -29,7 +31,7 @@ public static class PdfWatermarkEngine
             throw new InvalidOperationException("يرجى إدخال نص علامة مائية أو تفعيل ترقيم الصفحات.");
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_موسوم", ".pdf")

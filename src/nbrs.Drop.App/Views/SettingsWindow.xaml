@@ -3,10 +3,10 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="nbrs.Drop — الإعدادات"
-                 Width="680"
-                 Height="540"
-                 MinWidth="560"
-                 MinHeight="460"
+                 Width="780"
+                 Height="570"
+                 MinWidth="680"
+                 MinHeight="500"
                  FlowDirection="RightToLeft"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <ui:TitleBar Grid.Row="0"
-                     Title="nbrs.Drop — الإعدادات والسحابة الشخصية"
+                     Title="nbrs.Drop — الإعدادات الشاملة"
                      ShowMaximize="False"
                      ShowMinimize="False"
                      Padding="14,6">
@@ -29,10 +29,142 @@
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
-        <TabControl Grid.Row="1" Margin="18,4,18,18" Background="Transparent" BorderThickness="0">
-            <!-- Tab 1: Supabase Storage -->
-            <TabItem Header="السحابة الشخصية (Supabase Storage)">
-                <Border Margin="0,12,0,0"
+        <TabControl Grid.Row="1"
+                    TabStripPlacement="Left"
+                    Margin="16,4,16,16"
+                    Background="Transparent"
+                    BorderThickness="0">
+
+            <!-- Tab 1: General -->
+            <TabItem Header="عام" Padding="14,10">
+                <Border Margin="12,0,0,0"
+                        Padding="18"
+                        CornerRadius="14"
+                        Background="{StaticResource GlassCardBrush}"
+                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="الإعدادات العامة وسلوك الأيقونة"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F9FAFB"
+                                   Margin="0,0,0,14" />
+
+                        <CheckBox x:Name="StartupCheckBox"
+                                  Content="التشغيل التلقائي مع بدء تشغيل ويندوز"
+                                  Margin="0,0,0,16" />
+
+                        <TextBlock x:Name="OpacityLabel"
+                                   Text="شفافية الأيقونة في وضع الخمول: 86%"
+                                   FontSize="12.5"
+                                   Foreground="#D1D5DB"
+                                   Margin="0,0,0,6" />
+                        <Slider x:Name="OpacitySlider"
+                                Minimum="0.5"
+                                Maximum="1.0"
+                                Value="0.86"
+                                TickFrequency="0.02"
+                                IsSnapToTickEnabled="True"
+                                ValueChanged="OpacitySlider_ValueChanged"
+                                Margin="0,0,0,16" />
+
+                        <TextBlock Text="مدة بقاء وضع السحب المباشر (Drag-Out):"
+                                   FontSize="12.5"
+                                   Foreground="#D1D5DB"
+                                   Margin="0,0,0,6" />
+                        <ComboBox x:Name="DragOutDurationCombo" Width="200" HorizontalAlignment="Left" SelectedIndex="1" Margin="0,0,0,16">
+                            <ComboBoxItem Content="10 ثوانٍ" Tag="10" />
+                            <ComboBoxItem Content="15 ثانية (افتراضي)" Tag="15" />
+                            <ComboBoxItem Content="30 ثانية" Tag="30" />
+                        </ComboBox>
+
+                        <TextBlock Text="مجلد الحفظ الافتراضي:"
+                                   FontSize="12.5"
+                                   Foreground="#D1D5DB"
+                                   Margin="0,0,0,6" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <RadioButton x:Name="SaveBesideRadio"
+                                         Content="بجوار الملف الأصلي"
+                                         GroupName="SaveLocation"
+                                         IsChecked="True"
+                                         Checked="SaveLocationRadio_Changed"
+                                         Margin="0,0,16,0" />
+                            <RadioButton x:Name="SaveCustomRadio"
+                                         Content="مجلد مخصص"
+                                         GroupName="SaveLocation"
+                                         Checked="SaveLocationRadio_Changed" />
+                        </StackPanel>
+
+                        <Grid x:Name="CustomFolderRow" Visibility="Collapsed" Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:TextBox x:Name="CustomOutputFolderBox" PlaceholderText="اختر مجلد الحفظ..." IsReadOnly="True" />
+                            <ui:Button Grid.Column="2" Appearance="Secondary" Content="استعراض..." Click="BrowseCustomFolder_Click" />
+                        </Grid>
+
+                        <TextBlock x:Name="GeneralStatusText" FontSize="12" Foreground="#93C5FD" Margin="0,4,0,12" />
+
+                        <ui:Button Appearance="Primary"
+                                   Icon="{ui:SymbolIcon Save24}"
+                                   Content="حفظ الإعدادات العامة"
+                                   Padding="18,9"
+                                   HorizontalAlignment="Left"
+                                   Click="SaveGeneral_Click" />
+                    </StackPanel>
+                </Border>
+            </TabItem>
+
+            <!-- Tab 2: Processing & Compression -->
+            <TabItem Header="المعالجة والضغط" Padding="14,10">
+                <Border Margin="12,0,0,0"
+                        Padding="18"
+                        CornerRadius="14"
+                        Background="{StaticResource GlassCardBrush}"
+                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="آلية المعالجة والضغط التلقائي (Post-Action)"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F9FAFB"
+                                   Margin="0,0,0,14" />
+
+                        <CheckBox x:Name="AutoZipCheckBox"
+                                  Content="ضغط الناتج تلقائياً في ملف ZIP بعد انتهاء العمليات متعددة المخرجات"
+                                  Margin="0,0,0,10" />
+
+                        <CheckBox x:Name="DeleteIntermediateCheckBox"
+                                  Content="حذف الملفات الوسيطة والاحتفاظ بملف الـ ZIP فقط"
+                                  Margin="22,0,0,18" />
+
+                        <TextBlock Text="جودة الضغط التلقائي للصور (JPG / WebP) عند التحويل وتغيير الأبعاد:"
+                                   FontSize="12.5"
+                                   Foreground="#D1D5DB"
+                                   Margin="0,0,0,6" />
+                        <ComboBox x:Name="ImageQualityCombo" Width="260" HorizontalAlignment="Left" SelectedIndex="0" Margin="0,0,0,16">
+                            <ComboBoxItem Content="جودة عالية (90%)" Tag="90" />
+                            <ComboBoxItem Content="جودة متوسطة (78%)" Tag="78" />
+                            <ComboBoxItem Content="جودة خفيفة للإيميل (65%)" Tag="65" />
+                        </ComboBox>
+
+                        <TextBlock x:Name="ProcessingStatusText" FontSize="12" Foreground="#93C5FD" Margin="0,4,0,12" />
+
+                        <ui:Button Appearance="Primary"
+                                   Icon="{ui:SymbolIcon Save24}"
+                                   Content="حفظ إعدادات المعالجة"
+                                   Padding="18,9"
+                                   HorizontalAlignment="Left"
+                                   Click="SaveProcessing_Click" />
+                    </StackPanel>
+                </Border>
+            </TabItem>
+
+            <!-- Tab 3: Supabase Storage -->
+            <TabItem Header="السحابة الشخصية" Padding="14,10">
+                <Border Margin="12,0,0,0"
                         Padding="18"
                         CornerRadius="14"
                         Background="{StaticResource GlassCardBrush}"
@@ -75,7 +207,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="API Key (Service Role أو Anon مع صلاحية الرفع)" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                        <TextBlock Text="API Key" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
                         <ui:PasswordBox x:Name="ApiKeyBox"
                                         PlaceholderText="أدخل مفتاح API (اتركه فارغاً للإبقاء على المفتاح المحفوظ)"
                                         Margin="0,0,0,14" />
@@ -104,9 +236,9 @@
                 </Border>
             </TabItem>
 
-            <!-- Tab 2: Upload History -->
-            <TabItem Header="سجل الرفع السحابي (آخر 20)">
-                <Grid Margin="0,12,0,0">
+            <!-- Tab 4: Upload History -->
+            <TabItem Header="سجل الرفع" Padding="14,10">
+                <Grid Margin="12,0,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
@@ -166,6 +298,47 @@
                                Foreground="#93C5FD"
                                Margin="4,10,4,0" />
                 </Grid>
+            </TabItem>
+
+            <!-- Tab 5: About -->
+            <TabItem Header="حول البرنامج" Padding="14,10">
+                <Border Margin="12,0,0,0"
+                        Padding="22"
+                        CornerRadius="14"
+                        Background="{StaticResource GlassCardBrush}"
+                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="nbrs.Drop"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="#F9FAFB" />
+                        <TextBlock Text="الإصدار v1.0.0 • أداة ويندوز محلية خفيفة للـ PDF والصور والمجلدات"
+                                   FontSize="12.5"
+                                   Foreground="#93C5FD"
+                                   Margin="0,4,0,14" />
+
+                        <TextBlock Text="تطوير: NBRS VibeCoding — مرخص بموجب رخصة MIT مفتوحة المصدر."
+                                   FontSize="12.5"
+                                   Foreground="#D1D5DB"
+                                   Margin="0,0,0,16" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Appearance="Primary"
+                                       Icon="{ui:SymbolIcon Open24}"
+                                       Content="مستودع GitHub (taalkhalaf/nbrs.Drop)"
+                                       Padding="14,9"
+                                       Margin="0,0,10,0"
+                                       Click="OpenGitHub_Click" />
+
+                            <ui:Button Appearance="Secondary"
+                                       Icon="{ui:SymbolIcon FolderOpen24}"
+                                       Content="فتح مجلد الإعدادات"
+                                       Padding="14,9"
+                                       Click="OpenAppDataFolder_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </TabItem>
         </TabControl>
     </Grid>

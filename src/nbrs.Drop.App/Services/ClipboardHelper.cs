@@ -69,7 +69,8 @@ public static class ClipboardHelper
                 return;
             }
 
-            foreach (var file in Directory.EnumerateFiles(TempFolder, "clipboard_*.png"))
+            foreach (var file in Directory.EnumerateFiles(TempFolder, "clipboard_*.png")
+                         .Concat(Directory.EnumerateFiles(TempFolder, "share_*.zip")))
             {
                 try
                 {

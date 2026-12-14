@@ -14,7 +14,7 @@ public static class FolderToolsEngine
 {
     private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp" };
 
-    public static string ZipFolder(string folderPath, string? password = null, string? outputZipPath = null)
+    public static string ZipFolder(string folderPath, string? password = null, string? outputZipPath = null, string? customOutputDirectory = null)
     {
         if (!Directory.Exists(folderPath))
         {
@@ -23,11 +23,11 @@ public static class FolderToolsEngine
 
         if (string.IsNullOrEmpty(password))
         {
-            return ZipArchiveEngine.CreateZip(new[] { folderPath }, outputZipPath);
+            return ZipArchiveEngine.CreateZip(new[] { folderPath }, outputZipPath, customOutputDirectory);
         }
 
         var trimmed = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var parentDir = Path.GetDirectoryName(trimmed) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var parentDir = OutputDirectoryHelper.Resolve(trimmed, customOutputDirectory);
         var folderName = Path.GetFileName(trimmed);
         var targetZip = string.IsNullOrWhiteSpace(outputZipPath)
             ? ResolveUniqueFilePath(parentDir, folderName, ".zip")
@@ -97,7 +97,7 @@ public static class FolderToolsEngine
         return moves;
     }
 
-    public static string MergeFolderToPdf(string folderPath, string? outputPdfPath = null)
+    public static string MergeFolderToPdf(string folderPath, string? outputPdfPath = null, string? customOutputDirectory = null)
     {
         if (!Directory.Exists(folderPath))
         {
@@ -115,7 +115,7 @@ public static class FolderToolsEngine
         }
 
         var trimmed = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var parentDir = Path.GetDirectoryName(trimmed) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var parentDir = OutputDirectoryHelper.Resolve(trimmed, customOutputDirectory);
         var folderName = Path.GetFileName(trimmed);
         var targetPdf = string.IsNullOrWhiteSpace(outputPdfPath)
             ? ResolveUniqueFilePath(parentDir, $"{folderName}_مدمج", ".pdf")

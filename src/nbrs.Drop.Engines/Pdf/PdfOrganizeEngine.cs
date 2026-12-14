@@ -1,4 +1,5 @@
 using nbrs.Drop.Core.Ipc;
+using nbrs.Drop.Engines.FileSystem;
 using QPdfNet;
 using QPdfNet.Enums;
 
@@ -12,7 +13,8 @@ public static class PdfOrganizeEngine
     public static string Organize(
         string inputPdfPath,
         IReadOnlyList<OrganizePageInstruction> pages,
-        string? outputFilePath = null)
+        string? outputFilePath = null,
+        string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
@@ -24,7 +26,7 @@ public static class PdfOrganizeEngine
             throw new InvalidOperationException("يجب الإبقاء على صفحة واحدة على الأقل.");
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_منظم", ".pdf")

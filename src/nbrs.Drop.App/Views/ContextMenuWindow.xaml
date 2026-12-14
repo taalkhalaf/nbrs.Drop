@@ -259,6 +259,13 @@
                     </Grid>
                 </Button>
 
+                <!-- Quick Auto-ZIP Post-Action Toggle -->
+                <CheckBox x:Name="AutoZipToggle"
+                          Content="ضغط الناتج تلقائياً (ZIP)"
+                          FontSize="11.5"
+                          Foreground="#D1D5DB"
+                          Margin="4,0,4,6" />
+
                 <Separator Background="#1CFFFFFF" Margin="4,0,4,8" />
 
                 <!-- Single PDF Actions Panel -->

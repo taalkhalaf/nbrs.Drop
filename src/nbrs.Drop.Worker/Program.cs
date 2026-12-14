@@ -74,7 +74,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.OutputDirectory,
                     request.SplitPages);
 
-                response = WorkerResponse.Ok(request.Id, outputFiles: outputFiles);
+                var splitZip = ApplyPostActionAutoZip(request, outputFiles, request.OutputDirectory);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: splitZip, outputDirectory: request.OutputDirectory, outputFiles: outputFiles);
                 break;
 
             case "merge_pdfs":
@@ -84,7 +85,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var mergedPath = PdfMergeEngine.Merge(request.InputFiles, request.OutputFilePath);
+                var mergedPath = PdfMergeEngine.Merge(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: mergedPath);
                 break;
 
@@ -95,7 +96,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var zipPath = ZipArchiveEngine.CreateZip(request.InputFiles, request.OutputFilePath);
+                var zipPath = ZipArchiveEngine.CreateZip(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: zipPath);
                 break;
 
@@ -109,7 +110,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                 var compressedPath = PdfCompressEngine.Compress(
                     request.FilePath,
                     request.CompressionLevel ?? "Medium",
-                    request.OutputFilePath);
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: compressedPath);
                 break;
 
@@ -122,8 +124,11 @@ while (await Console.In.ReadLineAsync() is { } line)
 
                 var (imgDir, imgFiles) = PdfToImagesEngine.Export(
                     request.FilePath,
-                    request.ImageFormat ?? "jpg");
-                response = WorkerResponse.Ok(request.Id, outputDirectory: imgDir, outputFiles: imgFiles);
+                    request.ImageFormat ?? "jpg",
+                    1650,
+                    request.CustomOutputDirectory);
+                var imgZip = ApplyPostActionAutoZip(request, imgFiles, imgDir);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: imgZip, outputDirectory: imgDir, outputFiles: imgFiles);
                 break;
 
             case "organize_pdf":
@@ -134,7 +139,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var organizedPath = PdfOrganizeEngine.Organize(orgSource, request.OrganizePages, request.OutputFilePath);
+                var organizedPath = PdfOrganizeEngine.Organize(orgSource, request.OrganizePages, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: organizedPath);
                 break;
 
@@ -145,7 +150,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var flattenedPath = PdfTransformEngine.Flatten(request.FilePath, request.OutputFilePath);
+                var flattenedPath = PdfTransformEngine.Flatten(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: flattenedPath);
                 break;
 
@@ -156,7 +161,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var grayPath = PdfTransformEngine.ConvertToGrayscale(request.FilePath, request.OutputFilePath);
+                var grayPath = PdfTransformEngine.ConvertToGrayscale(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: grayPath);
                 break;
 
@@ -168,8 +173,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                 }
 
                 var secPath = string.Equals(request.SecurityAction, "unlock", StringComparison.OrdinalIgnoreCase)
-                    ? PdfTransformEngine.Unlock(request.FilePath, request.Password ?? string.Empty, request.OutputFilePath)
-                    : PdfTransformEngine.Protect(request.FilePath, request.Password ?? string.Empty, request.OwnerPassword, request.OutputFilePath);
+                    ? PdfTransformEngine.Unlock(request.FilePath, request.Password ?? string.Empty, request.OutputFilePath, request.CustomOutputDirectory)
+                    : PdfTransformEngine.Protect(request.FilePath, request.Password ?? string.Empty, request.OwnerPassword, request.OutputFilePath, request.CustomOutputDirectory);
 
                 response = WorkerResponse.Ok(request.Id, outputFilePath: secPath);
                 break;
@@ -181,7 +186,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var wmPath = PdfWatermarkEngine.Apply(request.FilePath, request.Watermark, request.OutputFilePath);
+                var wmPath = PdfWatermarkEngine.Apply(request.FilePath, request.Watermark, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: wmPath);
                 break;
 
@@ -192,8 +197,13 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var converted = ImageToolsEngine.ConvertFormat(request.InputFiles, request.ImageFormat ?? "jpg");
-                response = WorkerResponse.Ok(request.Id, outputFiles: converted);
+                var converted = ImageToolsEngine.ConvertFormat(
+                    request.InputFiles,
+                    request.ImageFormat ?? "jpg",
+                    request.ImageQuality > 0 ? request.ImageQuality : 90,
+                    request.CustomOutputDirectory);
+                var convZip = ApplyPostActionAutoZip(request, converted);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: convZip, outputFiles: converted);
                 break;
 
             case "resize_images":
@@ -207,8 +217,11 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.InputFiles,
                     request.ResizeMode ?? "50%",
                     request.CustomWidth,
-                    request.CustomHeight);
-                response = WorkerResponse.Ok(request.Id, outputFiles: resized);
+                    request.CustomHeight,
+                    request.ImageQuality > 0 ? request.ImageQuality : 90,
+                    request.CustomOutputDirectory);
+                var resizeZip = ApplyPostActionAutoZip(request, resized);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: resizeZip, outputFiles: resized);
                 break;
 
             case "strip_exif":
@@ -218,8 +231,9 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var stripped = ImageToolsEngine.StripExif(request.InputFiles);
-                response = WorkerResponse.Ok(request.Id, outputFiles: stripped);
+                var stripped = ImageToolsEngine.StripExif(request.InputFiles, request.CustomOutputDirectory);
+                var stripZip = ApplyPostActionAutoZip(request, stripped);
+                response = WorkerResponse.Ok(request.Id, outputFilePath: stripZip, outputFiles: stripped);
                 break;
 
             case "images_to_pdf":
@@ -229,7 +243,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var imgPdfPath = ImageToolsEngine.ImagesToPdf(request.InputFiles, request.OutputFilePath);
+                var imgPdfPath = ImageToolsEngine.ImagesToPdf(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: imgPdfPath);
                 break;
 
@@ -251,7 +265,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var scanPdfPath = DocumentScanEngine.ExportToA4Pdf(request.ScanPages, request.OutputFilePath);
+                var scanPdfPath = DocumentScanEngine.ExportToA4Pdf(request.ScanPages, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: scanPdfPath);
                 break;
 
@@ -262,7 +276,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var folderZipPath = FolderToolsEngine.ZipFolder(request.FilePath, request.Password, request.OutputFilePath);
+                var folderZipPath = FolderToolsEngine.ZipFolder(request.FilePath, request.Password, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: folderZipPath);
                 break;
 
@@ -284,7 +298,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var folderPdfPath = FolderToolsEngine.MergeFolderToPdf(request.FilePath, request.OutputFilePath);
+                var folderPdfPath = FolderToolsEngine.MergeFolderToPdf(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
                 response = WorkerResponse.Ok(request.Id, outputFilePath: folderPdfPath);
                 break;
 
@@ -340,4 +354,80 @@ while (await Console.In.ReadLineAsync() is { } line)
     {
         break;
     }
+}
+
+static string? ApplyPostActionAutoZip(WorkerRequest request, IReadOnlyList<string> outputFiles, string? createdSubDir = null)
+{
+    if (!request.AutoZip || outputFiles.Count == 0)
+    {
+        return null;
+    }
+
+    string? desiredZipPath = null;
+    if (!string.IsNullOrWhiteSpace(createdSubDir))
+    {
+        var trimmed = createdSubDir.TrimEnd('\\', '/');
+        var parent = Path.GetDirectoryName(trimmed);
+        var name = Path.GetFileName(trimmed);
+        if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(name))
+        {
+            desiredZipPath = ResolveUniqueZipPath(parent, name);
+        }
+    }
+    else
+    {
+        var first = outputFiles[0];
+        var parent = Path.GetDirectoryName(first);
+        var name = Path.GetFileNameWithoutExtension(first);
+        if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(name))
+        {
+            desiredZipPath = ResolveUniqueZipPath(parent, $"{name}_مضغوط");
+        }
+    }
+
+    var zipPath = ZipArchiveEngine.CreateZip(outputFiles, desiredZipPath);
+
+    if (request.DeleteIntermediateFiles)
+    {
+        foreach (var f in outputFiles)
+        {
+            try
+            {
+                if (File.Exists(f)) File.Delete(f);
+            }
+            catch
+            {
+                // Ignore cleanup error
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(createdSubDir) && Directory.Exists(createdSubDir))
+        {
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(createdSubDir).Any())
+                {
+                    Directory.Delete(createdSubDir, recursive: false);
+                }
+            }
+            catch
+            {
+                // Ignore cleanup error
+            }
+        }
+    }
+
+    return zipPath;
+}
+
+static string ResolveUniqueZipPath(string directory, string baseName)
+{
+    var candidate = Path.Combine(directory, $"{baseName}.zip");
+    var counter = 2;
+    while (File.Exists(candidate))
+    {
+        candidate = Path.Combine(directory, $"{baseName} ({counter}).zip");
+        counter++;
+    }
+    return candidate;
 }

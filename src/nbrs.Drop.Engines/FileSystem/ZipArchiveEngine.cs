@@ -7,7 +7,7 @@ namespace nbrs.Drop.Engines.FileSystem;
 /// </summary>
 public static class ZipArchiveEngine
 {
-    public static string CreateZip(IReadOnlyList<string> inputPaths, string? outputZipPath = null)
+    public static string CreateZip(IReadOnlyList<string> inputPaths, string? outputZipPath = null, string? customOutputDirectory = null)
     {
         if (inputPaths.Count == 0)
         {
@@ -15,7 +15,7 @@ public static class ZipArchiveEngine
         }
 
         var firstPath = inputPaths[0];
-        var parentDir = Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var parentDir = OutputDirectoryHelper.Resolve(firstPath, customOutputDirectory);
         var baseName = inputPaths.Count == 1
             ? Path.GetFileNameWithoutExtension(firstPath)
             : $"ملفات_مضغوطة_{DateTime.Now:yyyyMMdd}";

@@ -51,6 +51,35 @@ public partial class FloatingIconWindow : Window
     {
         Win32Helper.HideFromAltTab(this);
         SnapToEdgeImmediate(_isDockedRight);
+        ApplyGeneralSettings();
+        TrayIcon.Icon = CreateTrayIconImage();
+    }
+
+    private void ApplyGeneralSettings()
+    {
+        var general = SettingsService.Current.General;
+        _readyTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(general.DragOutDurationSeconds, 5, 60));
+        if (_readyOutputPath is null)
+        {
+            PillBorder.Opacity = Math.Clamp(general.IdleOpacity, 0.5, 1.0);
+        }
+    }
+
+    private static ImageSource CreateTrayIconImage()
+    {
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(
+            new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+            null,
+            new RectangleGeometry(new Rect(0, 0, 16, 16), 4, 4)));
+        group.Children.Add(new GeometryDrawing(
+            Brushes.White,
+            null,
+            Geometry.Parse("M8,3 L8,11 M5,8 L8,11 L11,8")));
+
+        var img = new DrawingImage(group);
+        img.Freeze();
+        return img;
     }
 
     private void UpdateShelfBadge()
@@ -146,7 +175,8 @@ public partial class FloatingIconWindow : Window
         var duration = TimeSpan.FromMilliseconds(180);
 
         var targetScale = active ? (isDragOver ? 1.15 : 1.08) : 1.0;
-        var targetOpacity = active ? 1.0 : 0.86;
+        var idleOpacity = Math.Clamp(SettingsService.Current.General.IdleOpacity, 0.5, 1.0);
+        var targetOpacity = active ? 1.0 : idleOpacity;
         var targetRingOpacity = isDragOver ? 1.0 : 0.0;
 
         PillScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(targetScale, duration) { EasingFunction = ease });
@@ -357,7 +387,7 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        _activeSplitWindow = new PdfSplitWindow(context);
+        _activeSplitWindow = new PdfSplitWindow(context, EnterReadyToDragStateWithSummary);
         _activeSplitWindow.Closed += (_, _) => _activeSplitWindow = null;
         _activeSplitWindow.Show();
         _activeSplitWindow.Activate();
@@ -485,7 +515,7 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        _activeSettingsWindow = new SettingsWindow();
+        _activeSettingsWindow = new SettingsWindow(ApplyGeneralSettings);
         _activeSettingsWindow.Closed += (_, _) => _activeSettingsWindow = null;
         _activeSettingsWindow.Show();
         _activeSettingsWindow.Activate();

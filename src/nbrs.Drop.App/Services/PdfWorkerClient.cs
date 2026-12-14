@@ -75,10 +75,12 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return Convert.FromBase64String(response.ImageBase64);
     }
 
-    public async Task<IReadOnlyList<string>> SplitPdfAsync(
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> SplitPdfAsync(
         string filePath,
         string outputDirectory,
         List<SplitPageInstruction> pages,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
         CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new WorkerRequest
@@ -87,10 +89,12 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             Command = "split_pdf",
             FilePath = filePath,
             OutputDirectory = outputDirectory,
-            SplitPages = pages
+            SplitPages = pages,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return response.OutputFiles ?? new List<string>();
+        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
     }
 
     public async Task<string> MergePdfsAsync(
@@ -141,9 +145,11 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف المضغوط.");
     }
 
-    public async Task<(string OutputDirectory, IReadOnlyList<string> OutputFiles)> ExportPdfToImagesAsync(
+    public async Task<(string OutputDirectory, string? ZipPath, IReadOnlyList<string> OutputFiles)> ExportPdfToImagesAsync(
         string filePath,
         string format,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
         CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new WorkerRequest
@@ -151,11 +157,14 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             Id = Guid.NewGuid().ToString("N"),
             Command = "pdf_to_images",
             FilePath = filePath,
-            ImageFormat = format
+            ImageFormat = format,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
         return (
             response.OutputDirectory ?? throw new InvalidOperationException("لم يُرجع مجلد الصور."),
+            response.OutputFilePath,
             response.OutputFiles ?? new List<string>());
     }
 
@@ -233,9 +242,12 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الملف الموسوم.");
     }
 
-    public async Task<IReadOnlyList<string>> ConvertImagesAsync(
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> ConvertImagesAsync(
         List<string> inputFiles,
         string format,
+        int imageQuality = 90,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
         CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new WorkerRequest
@@ -243,17 +255,23 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             Id = Guid.NewGuid().ToString("N"),
             Command = "convert_images",
             InputFiles = inputFiles,
-            ImageFormat = format
+            ImageFormat = format,
+            ImageQuality = imageQuality,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return response.OutputFiles ?? new List<string>();
+        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
     }
 
-    public async Task<IReadOnlyList<string>> ResizeImagesAsync(
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> ResizeImagesAsync(
         List<string> inputFiles,
         string mode,
         int customWidth = 0,
         int customHeight = 0,
+        int imageQuality = 90,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
         CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new WorkerRequest
@@ -263,24 +281,31 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             InputFiles = inputFiles,
             ResizeMode = mode,
             CustomWidth = customWidth,
-            CustomHeight = customHeight
+            CustomHeight = customHeight,
+            ImageQuality = imageQuality,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return response.OutputFiles ?? new List<string>();
+        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
     }
 
-    public async Task<IReadOnlyList<string>> StripExifAsync(
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> StripExifAsync(
         List<string> inputFiles,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
         CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new WorkerRequest
         {
             Id = Guid.NewGuid().ToString("N"),
             Command = "strip_exif",
-            InputFiles = inputFiles
+            InputFiles = inputFiles,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return response.OutputFiles ?? new List<string>();
+        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
     }
 
     public async Task<string> ImagesToPdfAsync(
@@ -434,6 +459,14 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             if (_process is null || _process.HasExited)
             {
                 Start();
+            }
+
+            var general = SettingsService.Current.General;
+            if (string.IsNullOrWhiteSpace(request.CustomOutputDirectory) &&
+                general.UseCustomOutputFolder &&
+                Directory.Exists(general.CustomOutputFolder))
+            {
+                request.CustomOutputDirectory = general.CustomOutputFolder;
             }
 
             var json = JsonSerializer.Serialize(request, JsonOptions);

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
+using nbrs.Drop.App.Services;
 using nbrs.Drop.Core.Ipc;
 using nbrs.Drop.Core.Models;
 using nbrs.Drop.Core.Templates;
@@ -67,7 +68,10 @@ public partial class PdfSplitViewModel : ObservableObject
         SourceFilePath = filePath;
         SourceFileName = Path.GetFileName(filePath);
 
-        var parentDir = Path.GetDirectoryName(filePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var general = SettingsService.Current.General;
+        var parentDir = general.UseCustomOutputFolder && Directory.Exists(general.CustomOutputFolder)
+            ? general.CustomOutputFolder
+            : (Path.GetDirectoryName(filePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
         var folderName = Path.GetFileNameWithoutExtension(filePath);
         OutputDirectory = Path.Combine(parentDir, folderName);
 

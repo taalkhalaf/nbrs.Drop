@@ -1,3 +1,4 @@
+using nbrs.Drop.Engines.FileSystem;
 using QPdfNet;
 using QPdfNet.Enums;
 
@@ -8,7 +9,7 @@ namespace nbrs.Drop.Engines.Pdf;
 /// </summary>
 public static class PdfMergeEngine
 {
-    public static string Merge(IReadOnlyList<string> inputPdfPaths, string? outputFilePath = null)
+    public static string Merge(IReadOnlyList<string> inputPdfPaths, string? outputFilePath = null, string? customOutputDirectory = null)
     {
         if (inputPdfPaths.Count < 2)
         {
@@ -23,7 +24,7 @@ public static class PdfMergeEngine
             }
         }
 
-        var firstDir = Path.GetDirectoryName(inputPdfPaths[0]) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var firstDir = OutputDirectoryHelper.Resolve(inputPdfPaths[0], customOutputDirectory);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? ResolveUniquePdfPath(firstDir, $"{Path.GetFileNameWithoutExtension(inputPdfPaths[0])}_مدمج")
             : outputFilePath;

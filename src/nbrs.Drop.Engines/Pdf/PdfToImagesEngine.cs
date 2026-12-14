@@ -1,3 +1,4 @@
+using nbrs.Drop.Engines.FileSystem;
 using SkiaSharp;
 
 namespace nbrs.Drop.Engines.Pdf;
@@ -10,7 +11,8 @@ public static class PdfToImagesEngine
     public static (string OutputDirectory, List<string> OutputFiles) Export(
         string inputPdfPath,
         string format = "jpg",
-        int maxWidth = 1650)
+        int maxWidth = 1650,
+        string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
@@ -22,7 +24,7 @@ public static class PdfToImagesEngine
         var encodedFormat = isPng ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg;
         var quality = isPng ? 100 : 90;
 
-        var parentDir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var parentDir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var folderName = $"{baseName}_{(isPng ? "PNG" : "JPG")}";
         var outputDir = ResolveUniqueDirectory(parentDir, folderName);

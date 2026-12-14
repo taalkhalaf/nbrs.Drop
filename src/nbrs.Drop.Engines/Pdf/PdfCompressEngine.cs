@@ -1,3 +1,4 @@
+using nbrs.Drop.Engines.FileSystem;
 using QPdfNet;
 using QPdfNet.Enums;
 
@@ -8,14 +9,14 @@ namespace nbrs.Drop.Engines.Pdf;
 /// </summary>
 public static class PdfCompressEngine
 {
-    public static string Compress(string inputPdfPath, string level, string? outputFilePath = null)
+    public static string Compress(string inputPdfPath, string level, string? outputFilePath = null, string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
             throw new FileNotFoundException("ملف الـ PDF غير موجود.", inputPdfPath);
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var suffixLabel = level switch
         {

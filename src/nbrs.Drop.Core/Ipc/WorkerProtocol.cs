@@ -37,6 +37,7 @@ public sealed class WorkerRequest
     public int PageIndex { get; set; }
     public int MaxWidth { get; set; } = 340;
     public string? OutputDirectory { get; set; }
+    public string? CustomOutputDirectory { get; set; }
     public string? OutputFilePath { get; set; }
     public List<SplitPageInstruction>? SplitPages { get; set; }
     public List<OrganizePageInstruction>? OrganizePages { get; set; }
@@ -53,6 +54,9 @@ public sealed class WorkerRequest
     public List<ScanPageSpec>? ScanPages { get; set; }
     public string? SortMode { get; set; }
     public List<string>? EmptyDirectories { get; set; }
+    public bool AutoZip { get; set; }
+    public bool DeleteIntermediateFiles { get; set; }
+    public int ImageQuality { get; set; } = 90;
 }
 
 public sealed class WorkerResponse

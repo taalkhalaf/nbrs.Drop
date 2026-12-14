@@ -1,3 +1,4 @@
+using nbrs.Drop.Engines.FileSystem;
 using SkiaSharp;
 
 namespace nbrs.Drop.Engines.Imaging;
@@ -7,7 +8,7 @@ namespace nbrs.Drop.Engines.Imaging;
 /// </summary>
 public static class ImageToolsEngine
 {
-    public static List<string> ConvertFormat(IReadOnlyList<string> inputPaths, string format)
+    public static List<string> ConvertFormat(IReadOnlyList<string> inputPaths, string format, int quality = 90, string? customOutputDirectory = null)
     {
         var lower = format.ToLowerInvariant();
         if (lower is not ("jpg" or "jpeg" or "png" or "webp" or "ico"))
@@ -32,7 +33,7 @@ public static class ImageToolsEngine
                 throw new FileNotFoundException("الصورة غير موجودة.", path);
             }
 
-            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
             var baseName = Path.GetFileNameWithoutExtension(path);
             var outPath = ResolveUniquePath(dir, baseName, ext);
 
@@ -49,7 +50,7 @@ public static class ImageToolsEngine
                     ".webp" => SKEncodedImageFormat.Webp,
                     _ => SKEncodedImageFormat.Jpeg
                 };
-                SaveBitmap(bitmap, outPath, skFormat, ext == ".png" ? 100 : 90);
+                SaveBitmap(bitmap, outPath, skFormat, ext == ".png" ? 100 : Math.Clamp(quality, 30, 100));
             }
 
             outputs.Add(outPath);
@@ -62,7 +63,9 @@ public static class ImageToolsEngine
         IReadOnlyList<string> inputPaths,
         string mode,
         int customWidth = 0,
-        int customHeight = 0)
+        int customHeight = 0,
+        int quality = 90,
+        string? customOutputDirectory = null)
     {
         var outputs = new List<string>(inputPaths.Count);
         foreach (var path in inputPaths)
@@ -113,7 +116,7 @@ public static class ImageToolsEngine
             using var resized = bitmap.Resize(new SKImageInfo(targetW, targetH), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
                 ?? throw new InvalidOperationException("تعذر تغيير أبعاد الصورة.");
 
-            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
             var baseName = Path.GetFileNameWithoutExtension(path);
             var ext = Path.GetExtension(path).ToLowerInvariant();
             var skFormat = ext switch
@@ -125,14 +128,14 @@ public static class ImageToolsEngine
             var outExt = skFormat == SKEncodedImageFormat.Png ? ".png" : (skFormat == SKEncodedImageFormat.Webp ? ".webp" : ".jpg");
 
             var outPath = ResolveUniquePath(dir, $"{baseName}_مصغرة", outExt);
-            SaveBitmap(resized, outPath, skFormat, outExt == ".png" ? 100 : 90);
+            SaveBitmap(resized, outPath, skFormat, outExt == ".png" ? 100 : Math.Clamp(quality, 30, 100));
             outputs.Add(outPath);
         }
 
         return outputs;
     }
 
-    public static List<string> StripExif(IReadOnlyList<string> inputPaths)
+    public static List<string> StripExif(IReadOnlyList<string> inputPaths, string? customOutputDirectory = null)
     {
         var outputs = new List<string>(inputPaths.Count);
         foreach (var path in inputPaths)
@@ -144,7 +147,7 @@ public static class ImageToolsEngine
 
             // Decoding to raw pixels and re-encoding drops all EXIF/IPTC/XMP metadata
             using var bitmap = DecodeOrientedBitmap(path);
-            var dir = Path.GetDirectoryName(path) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
             var baseName = Path.GetFileNameWithoutExtension(path);
             var ext = Path.GetExtension(path).ToLowerInvariant();
             var skFormat = ext switch
@@ -163,14 +166,14 @@ public static class ImageToolsEngine
         return outputs;
     }
 
-    public static string ImagesToPdf(IReadOnlyList<string> inputPaths, string? outputPdfPath = null)
+    public static string ImagesToPdf(IReadOnlyList<string> inputPaths, string? outputPdfPath = null, string? customOutputDirectory = null)
     {
         if (inputPaths.Count == 0)
         {
             throw new InvalidOperationException("لا توجد صور للدمج.");
         }
 
-        var firstDir = Path.GetDirectoryName(inputPaths[0]) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var firstDir = OutputDirectoryHelper.Resolve(inputPaths[0], customOutputDirectory);
         var baseName = inputPaths.Count == 1
             ? Path.GetFileNameWithoutExtension(inputPaths[0])
             : $"صور_مدمجة_{DateTime.Now:yyyyMMdd}";

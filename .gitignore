@@ -14,6 +14,7 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 publish/
+release/
 dist/
 out/
 TestResults/

@@ -74,6 +74,7 @@ public partial class ContextMenuWindow : Window
         _context = context;
 
         UpdateContext(context, readyOutputPath, readySavingsSummary);
+        AutoZipToggle.IsChecked = SettingsService.Current.Processing.AutoZipOutput;
     }
 
     public void UpdateContext(DroppedContext context, string? readyOutputPath, string? readySavingsSummary = null)
@@ -511,16 +512,28 @@ public partial class ContextMenuWindow : Window
     {
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         var format = (sender as FrameworkElement)?.Tag?.ToString() ?? "jpg";
+        var autoZip = AutoZipToggle.IsChecked == true;
+        var deleteInt = SettingsService.Current.Processing.DeleteIntermediateFilesOnAutoZip;
+        var beforeBytes = new FileInfo(pdfPath).Length;
 
         try
         {
             ShowNotice($"جارٍ تصدير الصفحات كـ {format.ToUpperInvariant()}...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
-            var (outDir, files) = await worker.ExportPdfToImagesAsync(pdfPath, format);
+            var (outDir, zipPath, files) = await worker.ExportPdfToImagesAsync(pdfPath, format, autoZip, deleteInt);
+
+            if (!string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            {
+                var savings = FormatSavingsReport(beforeBytes, new FileInfo(zipPath).Length);
+                _onReadyToDrag(zipPath, savings);
+                SafeClose();
+                return;
+            }
 
             _lastExportFolder = outDir;
             PreviewNoticeText.Text = $"تم تصدير {files.Count} صور بنجاح.";
+            OpenExportFolderButton.Content = "فتح مجلد الصور";
             OpenExportFolderButton.Visibility = Visibility.Visible;
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
@@ -623,13 +636,19 @@ public partial class ContextMenuWindow : Window
     private async void ConvertImageFormat_Click(object sender, RoutedEventArgs e)
     {
         var format = (sender as FrameworkElement)?.Tag?.ToString() ?? "jpg";
-        await RunImageBatchWorkerAsync($"جارٍ التحويل إلى {format.ToUpperInvariant()}...", w => w.ConvertImagesAsync(_context.FilePaths.ToList(), format));
+        var q = SettingsService.Current.Processing.ImageQuality;
+        var autoZip = AutoZipToggle.IsChecked == true;
+        var delInt = SettingsService.Current.Processing.DeleteIntermediateFilesOnAutoZip;
+        await RunImageBatchWorkerAsync($"جارٍ التحويل إلى {format.ToUpperInvariant()}...", w => w.ConvertImagesAsync(_context.FilePaths.ToList(), format, q, autoZip, delInt));
     }
 
     private async void ResizeImagePreset_Click(object sender, RoutedEventArgs e)
     {
         var mode = (sender as FrameworkElement)?.Tag?.ToString() ?? "50%";
-        await RunResizeWithSavingsAsync($"جارٍ تغيير الأبعاد ({mode})...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), mode));
+        var q = SettingsService.Current.Processing.ImageQuality;
+        var autoZip = AutoZipToggle.IsChecked == true;
+        var delInt = SettingsService.Current.Processing.DeleteIntermediateFilesOnAutoZip;
+        await RunResizeWithSavingsAsync($"جارٍ تغيير الأبعاد ({mode})...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), mode, 0, 0, q, autoZip, delInt));
     }
 
     private async void ApplyCustomResize_Click(object sender, RoutedEventArgs e)
@@ -642,10 +661,13 @@ public partial class ContextMenuWindow : Window
             return;
         }
 
-        await RunResizeWithSavingsAsync("جارٍ تغيير الأبعاد...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), "Custom", wVal, hVal));
+        var q = SettingsService.Current.Processing.ImageQuality;
+        var autoZip = AutoZipToggle.IsChecked == true;
+        var delInt = SettingsService.Current.Processing.DeleteIntermediateFilesOnAutoZip;
+        await RunResizeWithSavingsAsync("جارٍ تغيير الأبعاد...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), "Custom", wVal, hVal, q, autoZip, delInt));
     }
 
-    private async Task RunResizeWithSavingsAsync(string status, Func<PdfWorkerClient, Task<IReadOnlyList<string>>> action)
+    private async Task RunResizeWithSavingsAsync(string status, Func<PdfWorkerClient, Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)>> action)
     {
         try
         {
@@ -653,7 +675,16 @@ public partial class ContextMenuWindow : Window
             ShowNotice(status);
             await using var worker = new PdfWorkerClient();
             worker.Start();
-            var outputs = await action(worker);
+            var (zipPath, outputs) = await action(worker);
+
+            if (!string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            {
+                var zipSavings = FormatSavingsReport(beforeBytes, new FileInfo(zipPath).Length);
+                _onReadyToDrag(zipPath, zipSavings);
+                SafeClose();
+                return;
+            }
+
             var afterBytes = outputs.Where(File.Exists).Sum(p => new FileInfo(p).Length);
             var savings = FormatSavingsReport(beforeBytes, afterBytes);
 
@@ -693,7 +724,9 @@ public partial class ContextMenuWindow : Window
 
     private async void StripExif_Click(object sender, RoutedEventArgs e)
     {
-        await RunImageBatchWorkerAsync("جارٍ مسح البيانات الوصفية (EXIF)...", w => w.StripExifAsync(_context.FilePaths.ToList()));
+        var autoZip = AutoZipToggle.IsChecked == true;
+        var delInt = SettingsService.Current.Processing.DeleteIntermediateFilesOnAutoZip;
+        await RunImageBatchWorkerAsync("جارٍ مسح البيانات الوصفية (EXIF)...", w => w.StripExifAsync(_context.FilePaths.ToList(), autoZip, delInt));
     }
 
     private async void ImagesToPdf_Click(object sender, RoutedEventArgs e)
@@ -701,14 +734,23 @@ public partial class ContextMenuWindow : Window
         await RunSinglePdfWorkerAsync("جارٍ دمج الصور في ملف PDF...", w => w.ImagesToPdfAsync(_context.FilePaths.ToList()));
     }
 
-    private async Task RunImageBatchWorkerAsync(string status, Func<PdfWorkerClient, Task<IReadOnlyList<string>>> action)
+    private async Task RunImageBatchWorkerAsync(string status, Func<PdfWorkerClient, Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)>> action)
     {
         try
         {
+            var beforeBytes = _context.FilePaths.Where(File.Exists).Sum(p => new FileInfo(p).Length);
             ShowNotice(status);
             await using var worker = new PdfWorkerClient();
             worker.Start();
-            var outputs = await action(worker);
+            var (zipPath, outputs) = await action(worker);
+
+            if (!string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            {
+                var savings = FormatSavingsReport(beforeBytes, new FileInfo(zipPath).Length);
+                _onReadyToDrag(zipPath, savings);
+                SafeClose();
+                return;
+            }
 
             if (outputs.Count == 1)
             {

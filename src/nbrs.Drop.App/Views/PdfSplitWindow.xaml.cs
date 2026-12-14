@@ -13,11 +13,13 @@ public partial class PdfSplitWindow : FluentWindow
 {
     private readonly PdfSplitViewModel _viewModel;
     private readonly PdfWorkerClient _workerClient = new();
+    private readonly Action<string, string?>? _onAutoZipCompleted;
     private CancellationTokenSource? _loadCts;
 
-    public PdfSplitWindow(DroppedContext context)
+    public PdfSplitWindow(DroppedContext context, Action<string, string?>? onAutoZipCompleted = null)
     {
         InitializeComponent();
+        _onAutoZipCompleted = onAutoZipCompleted;
         _viewModel = new PdfSplitViewModel(context);
         DataContext = _viewModel;
     }
@@ -159,14 +161,27 @@ public partial class PdfSplitWindow : FluentWindow
         try
         {
             _viewModel.IsBusy = true;
+            var proc = SettingsService.Current.Processing;
             var instructions = _viewModel.BuildSplitInstructions();
-            var createdFiles = await _workerClient.SplitPdfAsync(
+            var beforeBytes = new FileInfo(_viewModel.SourceFilePath).Length;
+            var (zipPath, createdFiles) = await _workerClient.SplitPdfAsync(
                 _viewModel.SourceFilePath,
                 _viewModel.OutputDirectory,
-                instructions);
+                instructions,
+                proc.AutoZipOutput,
+                proc.DeleteIntermediateFilesOnAutoZip);
+
+            if (!string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            {
+                var afterBytes = new FileInfo(zipPath).Length;
+                var pct = beforeBytes > 0 ? Math.Max(0, (int)Math.Round((1.0 - ((double)afterBytes / beforeBytes)) * 100)) : 0;
+                _onAutoZipCompleted?.Invoke(zipPath, $"تم التقسيم والضغط في ZIP (توفير {pct}%)");
+            }
 
             _viewModel.ShowStatus(
-                $"تم حفظ {createdFiles.Count} ملفات PDF بنجاح في المجلد المحدد.",
+                string.IsNullOrEmpty(zipPath)
+                    ? $"تم حفظ {createdFiles.Count} ملفات PDF بنجاح في المجلد المحدد."
+                    : $"تم حفظ {createdFiles.Count} ملفات وضغطها في ZIP بنجاح.",
                 completed: true);
         }
         catch (Exception ex)

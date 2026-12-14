@@ -1,4 +1,5 @@
 using nbrs.Drop.Core.Ipc;
+using nbrs.Drop.Engines.FileSystem;
 using OpenCvSharp;
 using SkiaSharp;
 
@@ -24,7 +25,7 @@ public static class DocumentScanEngine
         return bmpBytes;
     }
 
-    public static string ExportToA4Pdf(IReadOnlyList<ScanPageSpec> pages, string? outputPdfPath = null)
+    public static string ExportToA4Pdf(IReadOnlyList<ScanPageSpec> pages, string? outputPdfPath = null, string? customOutputDirectory = null)
     {
         if (pages.Count == 0)
         {
@@ -32,7 +33,7 @@ public static class DocumentScanEngine
         }
 
         var firstPath = pages[0].ImagePath;
-        var dir = Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(firstPath, customOutputDirectory);
         var baseName = pages.Count == 1
             ? $"{Path.GetFileNameWithoutExtension(firstPath)}_ممسوح"
             : $"مستند_ممسوح_{DateTime.Now:yyyyMMdd}";

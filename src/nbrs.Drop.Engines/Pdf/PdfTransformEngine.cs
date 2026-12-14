@@ -1,3 +1,4 @@
+using nbrs.Drop.Engines.FileSystem;
 using QPdfNet;
 using QPdfNet.Enums;
 using SkiaSharp;
@@ -9,14 +10,14 @@ namespace nbrs.Drop.Engines.Pdf;
 /// </summary>
 public static class PdfTransformEngine
 {
-    public static string Flatten(string inputPdfPath, string? outputFilePath = null)
+    public static string Flatten(string inputPdfPath, string? outputFilePath = null, string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
             throw new FileNotFoundException("ملف الـ PDF غير موجود.", inputPdfPath);
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_مسطح", ".pdf")
@@ -38,14 +39,14 @@ public static class PdfTransformEngine
         return targetPath;
     }
 
-    public static string ConvertToGrayscale(string inputPdfPath, string? outputFilePath = null)
+    public static string ConvertToGrayscale(string inputPdfPath, string? outputFilePath = null, string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
             throw new FileNotFoundException("ملف الـ PDF غير موجود.", inputPdfPath);
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_رمادي", ".pdf")
@@ -95,7 +96,8 @@ public static class PdfTransformEngine
         string inputPdfPath,
         string userPassword,
         string? ownerPassword = null,
-        string? outputFilePath = null)
+        string? outputFilePath = null,
+        string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
@@ -107,7 +109,7 @@ public static class PdfTransformEngine
             throw new InvalidOperationException("يرجى إدخال كلمة مرور صالحة.");
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_محمي", ".pdf")
@@ -130,14 +132,14 @@ public static class PdfTransformEngine
         return targetPath;
     }
 
-    public static string Unlock(string inputPdfPath, string password, string? outputFilePath = null)
+    public static string Unlock(string inputPdfPath, string password, string? outputFilePath = null, string? customOutputDirectory = null)
     {
         if (!File.Exists(inputPdfPath))
         {
             throw new FileNotFoundException("ملف الـ PDF غير موجود.", inputPdfPath);
         }
 
-        var dir = Path.GetDirectoryName(inputPdfPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        var dir = OutputDirectoryHelper.Resolve(inputPdfPath, customOutputDirectory);
         var baseName = Path.GetFileNameWithoutExtension(inputPdfPath);
         var targetPath = string.IsNullOrWhiteSpace(outputFilePath)
             ? PdfPathHelper.ResolveUniqueFilePath(dir, $"{baseName}_مفتوح", ".pdf")
