@@ -25,12 +25,14 @@ public partial class ContextMenuWindow : Window
     private readonly Action<IReadOnlyList<string>> _onOpenImageScan;
     private readonly Action<string> _onOpenDuplicateClean;
     private readonly Action<string> _onOpenQuickLook;
+    private readonly Action _onOpenSettings;
     private readonly Action<string, string?> _onReadyToDrag;
     private readonly Action _onDismissReady;
 
     private DroppedContext _context;
     private string? _readyOutputPath;
     private string? _lastExportFolder;
+    private string? _lastShareUrl;
     private bool _isClosing;
     private Point _shelfDragStart;
     private ShelfDisplayItem? _shelfDraggedItem;
@@ -50,6 +52,7 @@ public partial class ContextMenuWindow : Window
         Action<IReadOnlyList<string>> onOpenImageScan,
         Action<string> onOpenDuplicateClean,
         Action<string> onOpenQuickLook,
+        Action onOpenSettings,
         Action<string, string?> onReadyToDrag,
         Action onDismissReady)
     {
@@ -65,6 +68,7 @@ public partial class ContextMenuWindow : Window
         _onOpenImageScan = onOpenImageScan;
         _onOpenDuplicateClean = onOpenDuplicateClean;
         _onOpenQuickLook = onOpenQuickLook;
+        _onOpenSettings = onOpenSettings;
         _onReadyToDrag = onReadyToDrag;
         _onDismissReady = onDismissReady;
         _context = context;
@@ -80,6 +84,9 @@ public partial class ContextMenuWindow : Window
 
         var hasRealFiles = context.FilePaths.Count > 0 && context.FilePaths.Any(p => File.Exists(p) || Directory.Exists(p));
         AddToShelfButton.Visibility = hasRealFiles ? Visibility.Visible : Visibility.Collapsed;
+        CloudUploadButton.Visibility = hasRealFiles && SettingsService.Current.Supabase.IsConfigured
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         // Collapse any expanded submenus on context refresh
         CompressSubmenu.Visibility = Visibility.Collapsed;
@@ -188,6 +195,10 @@ public partial class ContextMenuWindow : Window
             .ToList();
 
         ShelfMergeBtn.Visibility = _holdShelf.Count >= 2 && _holdShelf.AllPdfs
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        ShelfCloudUploadBtn.Visibility = _holdShelf.HasItems && SettingsService.Current.Supabase.IsConfigured
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -867,10 +878,92 @@ public partial class ContextMenuWindow : Window
         PreviewNoticeBorder.Visibility = Visibility.Visible;
     }
 
+    private void OpenSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isClosing = true;
+        Close();
+        _onOpenSettings();
+    }
+
+    private async void CloudUploadContext_Click(object sender, RoutedEventArgs e) =>
+        await UploadToCloudAsync(_context.FilePaths.ToList());
+
+    private async void ShelfCloudUpload_Click(object sender, RoutedEventArgs e) =>
+        await UploadToCloudAsync(_holdShelf.Items.ToList());
+
+    private async Task UploadToCloudAsync(List<string> paths)
+    {
+        if (paths.Count == 0) return;
+
+        string? tempZip = null;
+        try
+        {
+            ShowNotice("جارٍ الرفع إلى Supabase Storage...");
+            string fileToUpload;
+
+            if (paths.Count == 1 && File.Exists(paths[0]))
+            {
+                fileToUpload = paths[0];
+            }
+            else
+            {
+                var tempDir = Path.Combine(Path.GetTempPath(), "nbrs.Drop");
+                Directory.CreateDirectory(tempDir);
+                tempZip = Path.Combine(tempDir, $"share_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+
+                await using var worker = new PdfWorkerClient();
+                worker.Start();
+                fileToUpload = await worker.CreateZipAsync(paths, tempZip);
+            }
+
+            var item = await SupabaseStorageService.UploadFileAsync(fileToUpload);
+            _lastShareUrl = item.ShareUrl;
+            Clipboard.SetText(item.ShareUrl);
+
+            OpenExportFolderButton.Visibility = Visibility.Collapsed;
+            UndoButton.Visibility = Visibility.Collapsed;
+            OpenShareUrlButton.Visibility = Visibility.Visible;
+            CopyShareUrlAgainButton.Visibility = Visibility.Visible;
+            PreviewNoticeText.Text = $"تم الرفع ونسخ الرابط ({item.ExpiryLabel}) بنجاح.";
+            PreviewNoticeBorder.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"فشل الرفع: {ex.Message}");
+        }
+        finally
+        {
+            if (tempZip is not null && File.Exists(tempZip))
+            {
+                try { File.Delete(tempZip); } catch { }
+            }
+        }
+    }
+
+    private void OpenShareUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastShareUrl))
+        {
+            Process.Start(new ProcessStartInfo { FileName = _lastShareUrl, UseShellExecute = true });
+        }
+        SafeClose();
+    }
+
+    private void CopyShareUrlAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_lastShareUrl))
+        {
+            Clipboard.SetText(_lastShareUrl);
+            PreviewNoticeText.Text = "تم نسخ الرابط إلى الحافظة مرة أخرى.";
+        }
+    }
+
     private void ShowNotice(string message)
     {
         OpenExportFolderButton.Visibility = Visibility.Collapsed;
         UndoButton.Visibility = Visibility.Collapsed;
+        OpenShareUrlButton.Visibility = Visibility.Collapsed;
+        CopyShareUrlAgainButton.Visibility = Visibility.Collapsed;
         PreviewNoticeText.Text = message;
         PreviewNoticeBorder.Visibility = Visibility.Visible;
     }

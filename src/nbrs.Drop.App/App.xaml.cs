@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Windows;
+using nbrs.Drop.App.Services;
 using nbrs.Drop.App.Views;
 using Wpf.Ui.Appearance;
 
@@ -26,6 +27,12 @@ public partial class App : Application
 
         _floatingIconWindow = new FloatingIconWindow();
         _floatingIconWindow.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        ClipboardHelper.CleanupAllTempClipboardFiles();
+        base.OnExit(e);
     }
 
     private static void LogError(string kind, Exception? ex)

@@ -38,6 +38,7 @@ public partial class FloatingIconWindow : Window
     private ImageScanWindow? _activeImageScanWindow;
     private DuplicateCleanWindow? _activeDuplicateCleanWindow;
     private QuickLookWindow? _activeQuickLookWindow;
+    private SettingsWindow? _activeSettingsWindow;
 
     public FloatingIconWindow()
     {
@@ -332,6 +333,7 @@ public partial class FloatingIconWindow : Window
             OpenImageScanWindow,
             OpenDuplicateCleanWindow,
             OpenQuickLookWindow,
+            OpenSettingsWindow,
             EnterReadyToDragStateWithSummary,
             ClearReadyToDragState)
         {
@@ -474,6 +476,22 @@ public partial class FloatingIconWindow : Window
         _activeQuickLookWindow.Show();
         _activeQuickLookWindow.Activate();
     }
+
+    private void OpenSettingsWindow()
+    {
+        if (_activeSettingsWindow is { IsVisible: true })
+        {
+            _activeSettingsWindow.Activate();
+            return;
+        }
+
+        _activeSettingsWindow = new SettingsWindow();
+        _activeSettingsWindow.Closed += (_, _) => _activeSettingsWindow = null;
+        _activeSettingsWindow.Show();
+        _activeSettingsWindow.Activate();
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsWindow();
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {

@@ -39,6 +39,7 @@ public sealed class HoldShelfService
         if (match is not null)
         {
             Items.Remove(match);
+            ClipboardHelper.TryDeleteTempFile(match);
         }
     }
 
@@ -50,5 +51,13 @@ public sealed class HoldShelfService
         }
     }
 
-    public void Clear() => Items.Clear();
+    public void Clear()
+    {
+        var toDelete = Items.ToList();
+        Items.Clear();
+        foreach (var path in toDelete)
+        {
+            ClipboardHelper.TryDeleteTempFile(path);
+        }
+    }
 }

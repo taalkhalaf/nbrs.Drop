@@ -32,6 +32,7 @@
             <Separator x:Name="ReadyMenuSeparator" Visibility="Collapsed" />
             <MenuItem Header="فتح القائمة السريعة" Click="OpenMenu_Click" />
             <MenuItem Header="فتح معاينة تقسيم PDF" Click="OpenSplitPreview_Click" />
+            <MenuItem Header="الإعدادات والسحابة..." Click="OpenSettings_Click" />
             <Separator />
             <MenuItem Header="نقل للحافة المقابلة" Click="ToggleEdge_Click" />
             <Separator />

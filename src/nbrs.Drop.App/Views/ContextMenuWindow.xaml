@@ -141,6 +141,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0"
@@ -172,6 +173,19 @@
                     </StackPanel>
 
                     <Button Grid.Column="2"
+                            Width="26"
+                            Height="26"
+                            Padding="0"
+                            Margin="0,0,2,0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            ToolTip="الإعدادات والسحابة"
+                            Click="OpenSettingsButton_Click">
+                        <ui:SymbolIcon Symbol="Settings24" FontSize="13" Foreground="#9CA3AF" />
+                    </Button>
+
+                    <Button Grid.Column="3"
                             Width="26"
                             Height="26"
                             Padding="0"
@@ -207,7 +221,7 @@
                 </Button>
 
                 <Button Style="{StaticResource MenuActionButtonStyle}"
-                        Margin="0,0,0,6"
+                        Margin="0,0,0,4"
                         Click="PasteClipboardImage_Click">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -219,6 +233,27 @@
                                    Text="إضافة صورة من الحافظة (Ctrl+V)"
                                    FontSize="12"
                                    Foreground="#D1D5DB"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+
+                <Button x:Name="CloudUploadButton"
+                        Visibility="Collapsed"
+                        Style="{StaticResource MenuActionButtonStyle}"
+                        Margin="0,0,0,6"
+                        Click="CloudUploadContext_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Grid.Column="0" Symbol="CloudArrowUp24" FontSize="17" Foreground="#6EE7B7" />
+                        <TextBlock Grid.Column="1"
+                                   Text="رفع للسحابة ونسخ الرابط"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#A7F3D0"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center" />
                     </Grid>
@@ -719,8 +754,16 @@
                                        Content="إعادة تسمية"
                                        Padding="10,5"
                                        FontSize="11"
-                                       Margin="0,0,0,4"
+                                       Margin="0,0,6,4"
                                        Click="ShelfRename_Click" />
+                            <ui:Button x:Name="ShelfCloudUploadBtn"
+                                       Visibility="Collapsed"
+                                       Appearance="Primary"
+                                       Content="رفع للسحابة"
+                                       Padding="10,5"
+                                       FontSize="11"
+                                       Margin="0,0,0,4"
+                                       Click="ShelfCloudUpload_Click" />
                         </WrapPanel>
                     </StackPanel>
                 </Border>
@@ -739,14 +782,14 @@
                                    FontSize="11.5"
                                    Foreground="#BFDBFE"
                                    TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <WrapPanel Margin="0,6,0,0">
                             <ui:Button x:Name="OpenExportFolderButton"
                                        Visibility="Collapsed"
                                        Appearance="Primary"
                                        Content="فتح مجلد الصور"
                                        Padding="10,4"
                                        FontSize="11"
-                                       Margin="0,0,6,0"
+                                       Margin="0,0,6,2"
                                        Click="OpenExportFolder_Click" />
                             <ui:Button x:Name="UndoButton"
                                        Visibility="Collapsed"
@@ -755,8 +798,25 @@
                                        Content="تراجع"
                                        Padding="10,4"
                                        FontSize="11"
+                                       Margin="0,0,6,2"
                                        Click="UndoLast_Click" />
-                        </StackPanel>
+                            <ui:Button x:Name="OpenShareUrlButton"
+                                       Visibility="Collapsed"
+                                       Appearance="Primary"
+                                       Content="فتح الرابط"
+                                       Padding="10,4"
+                                       FontSize="11"
+                                       Margin="0,0,6,2"
+                                       Click="OpenShareUrl_Click" />
+                            <ui:Button x:Name="CopyShareUrlAgainButton"
+                                       Visibility="Collapsed"
+                                       Appearance="Secondary"
+                                       Content="نسخ مرة أخرى"
+                                       Padding="10,4"
+                                       FontSize="11"
+                                       Margin="0,0,0,2"
+                                       Click="CopyShareUrlAgain_Click" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
