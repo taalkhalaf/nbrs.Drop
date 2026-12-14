@@ -15,6 +15,7 @@ public partial class ContextMenuWindow : Window
     public sealed record ShelfDisplayItem(string FullPath, string FileName);
 
     private readonly HoldShelfService _holdShelf;
+    private readonly UndoService _undoService;
     private readonly Action<DroppedContext> _onOpenPdfSplit;
     private readonly Action<IReadOnlyList<string>> _onOpenPdfMerge;
     private readonly Action<IReadOnlyList<string>> _onOpenBatchRename;
@@ -23,18 +24,23 @@ public partial class ContextMenuWindow : Window
     private readonly Action<string> _onOpenPdfWatermark;
     private readonly Action<IReadOnlyList<string>> _onOpenImageScan;
     private readonly Action<string> _onOpenDuplicateClean;
-    private readonly Action<string> _onReadyToDrag;
+    private readonly Action<string> _onOpenQuickLook;
+    private readonly Action<string, string?> _onReadyToDrag;
     private readonly Action _onDismissReady;
 
     private DroppedContext _context;
     private string? _readyOutputPath;
     private string? _lastExportFolder;
     private bool _isClosing;
+    private Point _shelfDragStart;
+    private ShelfDisplayItem? _shelfDraggedItem;
 
     public ContextMenuWindow(
         DroppedContext context,
         HoldShelfService holdShelf,
+        UndoService undoService,
         string? readyOutputPath,
+        string? readySavingsSummary,
         Action<DroppedContext> onOpenPdfSplit,
         Action<IReadOnlyList<string>> onOpenPdfMerge,
         Action<IReadOnlyList<string>> onOpenBatchRename,
@@ -43,11 +49,13 @@ public partial class ContextMenuWindow : Window
         Action<string> onOpenPdfWatermark,
         Action<IReadOnlyList<string>> onOpenImageScan,
         Action<string> onOpenDuplicateClean,
-        Action<string> onReadyToDrag,
+        Action<string> onOpenQuickLook,
+        Action<string, string?> onReadyToDrag,
         Action onDismissReady)
     {
         InitializeComponent();
         _holdShelf = holdShelf;
+        _undoService = undoService;
         _onOpenPdfSplit = onOpenPdfSplit;
         _onOpenPdfMerge = onOpenPdfMerge;
         _onOpenBatchRename = onOpenBatchRename;
@@ -56,14 +64,15 @@ public partial class ContextMenuWindow : Window
         _onOpenPdfWatermark = onOpenPdfWatermark;
         _onOpenImageScan = onOpenImageScan;
         _onOpenDuplicateClean = onOpenDuplicateClean;
+        _onOpenQuickLook = onOpenQuickLook;
         _onReadyToDrag = onReadyToDrag;
         _onDismissReady = onDismissReady;
         _context = context;
 
-        UpdateContext(context, readyOutputPath);
+        UpdateContext(context, readyOutputPath, readySavingsSummary);
     }
 
-    public void UpdateContext(DroppedContext context, string? readyOutputPath)
+    public void UpdateContext(DroppedContext context, string? readyOutputPath, string? readySavingsSummary = null)
     {
         _context = context;
         _readyOutputPath = readyOutputPath;
@@ -86,6 +95,15 @@ public partial class ContextMenuWindow : Window
         if (!string.IsNullOrEmpty(readyOutputPath) && File.Exists(readyOutputPath))
         {
             ReadyOutputFileText.Text = Path.GetFileName(readyOutputPath);
+            if (!string.IsNullOrWhiteSpace(readySavingsSummary))
+            {
+                ReadySavingsText.Text = readySavingsSummary;
+                ReadySavingsText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ReadySavingsText.Visibility = Visibility.Collapsed;
+            }
             ReadyOutputBanner.Visibility = Visibility.Visible;
         }
         else
@@ -277,7 +295,7 @@ public partial class ContextMenuWindow : Window
             worker.Start();
             var outputPath = await worker.MergePdfsAsync(files);
 
-            _onReadyToDrag(outputPath);
+            _onReadyToDrag(outputPath, null);
             SafeClose();
         }
         catch (Exception ex)
@@ -295,7 +313,7 @@ public partial class ContextMenuWindow : Window
             worker.Start();
             var zipPath = await worker.CreateZipAsync(files);
 
-            _onReadyToDrag(zipPath);
+            _onReadyToDrag(zipPath, null);
             SafeClose();
         }
         catch (Exception ex)
@@ -344,11 +362,138 @@ public partial class ContextMenuWindow : Window
         return true;
     }
 
+    private void ShelfItemsList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _shelfDragStart = e.GetPosition(null);
+        _shelfDraggedItem = FindShelfItemFromPoint(e.OriginalSource as DependencyObject);
+    }
+
+    private void ShelfItemsList_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _shelfDraggedItem is null)
+        {
+            return;
+        }
+
+        // Only start drag-reorder when dragging from the left handle or item text (not buttons)
+        if (e.OriginalSource is DependencyObject dep && FindParentButton(dep) is not null)
+        {
+            return;
+        }
+
+        var diff = _shelfDragStart - e.GetPosition(null);
+        if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+        {
+            DragDrop.DoDragDrop(ShelfItemsList, _shelfDraggedItem, DragDropEffects.Move);
+            _shelfDraggedItem = null;
+        }
+    }
+
+    private void ShelfItemsList_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(ShelfDisplayItem)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void ShelfItemsList_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(ShelfDisplayItem)) is not ShelfDisplayItem source)
+        {
+            return;
+        }
+
+        var target = FindShelfItemFromPoint(e.OriginalSource as DependencyObject);
+        if (target is null || ReferenceEquals(source, target))
+        {
+            return;
+        }
+
+        var oldIdx = _holdShelf.Items.IndexOf(source.FullPath);
+        var newIdx = _holdShelf.Items.IndexOf(target.FullPath);
+        if (oldIdx >= 0 && newIdx >= 0)
+        {
+            _holdShelf.MoveItem(oldIdx, newIdx);
+            RefreshHoldShelfSection();
+        }
+    }
+
+    private void ShelfItemsList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && ShelfItemsList.SelectedItem is ShelfDisplayItem item)
+        {
+            e.Handled = true;
+            _onOpenQuickLook(item.FullPath);
+        }
+    }
+
+    private void QuickLookShelfItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is string path)
+        {
+            _onOpenQuickLook(path);
+        }
+    }
+
+    private static ShelfDisplayItem? FindShelfItemFromPoint(DependencyObject? current)
+    {
+        while (current is not null)
+        {
+            if (current is ListBoxItem lbi && lbi.DataContext is ShelfDisplayItem item) return item;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private static Button? FindParentButton(DependencyObject? current)
+    {
+        while (current is not null)
+        {
+            if (current is Button b) return b;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void PasteClipboardImage_Click(object sender, RoutedEventArgs e) => TryPasteClipboardImage();
+
+    private void TryPasteClipboardImage()
+    {
+        var tempPath = ClipboardHelper.TrySaveClipboardImage();
+        if (tempPath is null)
+        {
+            ShowNotice("لا توجد صورة في الحافظة حالياً.");
+            return;
+        }
+
+        _holdShelf.AddItems(new[] { tempPath });
+        var ctx = Core.Classification.FileContextClassifier.Classify(_holdShelf.Items.ToList());
+        UpdateContext(ctx, _readyOutputPath);
+        ShowNotice("تمت إضافة صورة الحافظة إلى السلة المؤقتة.");
+    }
+
     private async void CompressLevel_Click(object sender, RoutedEventArgs e)
     {
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         var level = (sender as FrameworkElement)?.Tag?.ToString() ?? "Medium";
-        await RunSinglePdfWorkerAsync("جارٍ ضغط ملف الـ PDF عبر QPDF...", w => w.CompressPdfAsync(pdfPath, level));
+        var beforeSize = new FileInfo(pdfPath).Length;
+
+        try
+        {
+            ShowNotice("جارٍ ضغط ملف الـ PDF عبر QPDF...");
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var outputPath = await worker.CompressPdfAsync(pdfPath, level);
+            var afterSize = new FileInfo(outputPath).Length;
+            var savings = FormatSavingsReport(beforeSize, afterSize);
+
+            _onReadyToDrag(outputPath, savings);
+            SafeClose();
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"حدث خطأ: {ex.Message}");
+        }
     }
 
     private async void ExportImages_Click(object sender, RoutedEventArgs e)
@@ -427,7 +572,7 @@ public partial class ContextMenuWindow : Window
             await using var worker = new PdfWorkerClient();
             worker.Start();
             var outputPath = await action(worker);
-            _onReadyToDrag(outputPath);
+            _onReadyToDrag(outputPath, null);
             SafeClose();
         }
         catch (Exception ex)
@@ -473,7 +618,7 @@ public partial class ContextMenuWindow : Window
     private async void ResizeImagePreset_Click(object sender, RoutedEventArgs e)
     {
         var mode = (sender as FrameworkElement)?.Tag?.ToString() ?? "50%";
-        await RunImageBatchWorkerAsync($"جارٍ تغيير الأبعاد ({mode})...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), mode));
+        await RunResizeWithSavingsAsync($"جارٍ تغيير الأبعاد ({mode})...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), mode));
     }
 
     private async void ApplyCustomResize_Click(object sender, RoutedEventArgs e)
@@ -486,8 +631,54 @@ public partial class ContextMenuWindow : Window
             return;
         }
 
-        await RunImageBatchWorkerAsync("جارٍ تغيير الأبعاد...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), "Custom", wVal, hVal));
+        await RunResizeWithSavingsAsync("جارٍ تغيير الأبعاد...", w => w.ResizeImagesAsync(_context.FilePaths.ToList(), "Custom", wVal, hVal));
     }
+
+    private async Task RunResizeWithSavingsAsync(string status, Func<PdfWorkerClient, Task<IReadOnlyList<string>>> action)
+    {
+        try
+        {
+            var beforeBytes = _context.FilePaths.Where(File.Exists).Sum(p => new FileInfo(p).Length);
+            ShowNotice(status);
+            await using var worker = new PdfWorkerClient();
+            worker.Start();
+            var outputs = await action(worker);
+            var afterBytes = outputs.Where(File.Exists).Sum(p => new FileInfo(p).Length);
+            var savings = FormatSavingsReport(beforeBytes, afterBytes);
+
+            if (outputs.Count == 1)
+            {
+                _onReadyToDrag(outputs[0], savings);
+                SafeClose();
+            }
+            else if (outputs.Count > 1)
+            {
+                _lastExportFolder = Path.GetDirectoryName(outputs[0]);
+                PreviewNoticeText.Text = $"تمت معالجة {outputs.Count} صور.\n{savings}";
+                OpenExportFolderButton.Content = "فتح المجلد";
+                OpenExportFolderButton.Visibility = Visibility.Visible;
+                UndoButton.Visibility = Visibility.Collapsed;
+                PreviewNoticeBorder.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"حدث خطأ: {ex.Message}");
+        }
+    }
+
+    private static string FormatSavingsReport(long beforeBytes, long afterBytes)
+    {
+        var pct = beforeBytes > 0
+            ? Math.Max(0, (int)Math.Round((1.0 - ((double)afterBytes / beforeBytes)) * 100))
+            : 0;
+        return $"{FormatSize(beforeBytes)} ← {FormatSize(afterBytes)} — توفير {pct}%";
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1024 * 1024
+            ? $"{bytes / (1024.0 * 1024.0):F1} MB"
+            : $"{Math.Max(1, bytes / 1024.0):F0} KB";
 
     private async void StripExif_Click(object sender, RoutedEventArgs e)
     {
@@ -510,7 +701,7 @@ public partial class ContextMenuWindow : Window
 
             if (outputs.Count == 1)
             {
-                _onReadyToDrag(outputs[0]);
+                _onReadyToDrag(outputs[0], null);
                 SafeClose();
             }
             else if (outputs.Count > 1)
@@ -585,12 +776,14 @@ public partial class ContextMenuWindow : Window
             ShowNotice("جارٍ تصنيف وترتيب ملفات المجلد...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
-            var moved = await worker.SortFolderAsync(folder, mode);
+            var moves = await worker.SortFolderAsync(folder, mode);
+            _undoService.Record("التصنيف التلقائي", moves, folder);
 
             _lastExportFolder = folder;
-            PreviewNoticeText.Text = $"تم فرز {moved} ملفات داخل المجلد بنجاح.";
+            PreviewNoticeText.Text = $"تم فرز {moves.Count} ملفات داخل المجلد بنجاح.";
             OpenExportFolderButton.Content = "فتح المجلد";
             OpenExportFolderButton.Visibility = Visibility.Visible;
+            UndoButton.Visibility = _undoService.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
@@ -630,12 +823,14 @@ public partial class ContextMenuWindow : Window
             ShowNotice("جارٍ تسطيح المجلد وحذف الفارغة...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
-            var moved = await worker.FlattenFolderAsync(folder);
+            var moves = await worker.FlattenFolderAsync(folder);
+            _undoService.Record("تسطيح المجلد", moves, folder);
 
             _lastExportFolder = folder;
-            PreviewNoticeText.Text = $"تم إخراج {moved} ملفات إلى المجلد الرئيسي وتنظيف المجلدات الفارغة.";
+            PreviewNoticeText.Text = $"تم إخراج {moves.Count} ملفات إلى المجلد الرئيسي وتنظيف المجلدات الفارغة.";
             OpenExportFolderButton.Content = "فتح المجلد";
             OpenExportFolderButton.Visibility = Visibility.Visible;
+            UndoButton.Visibility = _undoService.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
@@ -654,9 +849,28 @@ public partial class ContextMenuWindow : Window
         _onOpenDuplicateClean(folder);
     }
 
+    public void ShowUndoNotice(string message)
+    {
+        OpenExportFolderButton.Visibility = Visibility.Collapsed;
+        UndoButton.Visibility = _undoService.CanUndo ? Visibility.Visible : Visibility.Collapsed;
+        PreviewNoticeText.Text = message;
+        PreviewNoticeBorder.Visibility = Visibility.Visible;
+    }
+
+    private void UndoLast_Click(object sender, RoutedEventArgs e)
+    {
+        var restored = _undoService.UndoLast();
+        UndoButton.Visibility = Visibility.Collapsed;
+        PreviewNoticeText.Text = restored > 0
+            ? $"تم التراجع وإرجاع {restored} ملفات إلى وضعها الأصلي."
+            : "لا توجد تغييرات للتراجع عنها.";
+        PreviewNoticeBorder.Visibility = Visibility.Visible;
+    }
+
     private void ShowNotice(string message)
     {
         OpenExportFolderButton.Visibility = Visibility.Collapsed;
+        UndoButton.Visibility = Visibility.Collapsed;
         PreviewNoticeText.Text = message;
         PreviewNoticeBorder.Visibility = Visibility.Visible;
     }
@@ -668,6 +882,11 @@ public partial class ContextMenuWindow : Window
         if (e.Key == Key.Escape)
         {
             SafeClose();
+        }
+        else if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            TryPasteClipboardImage();
         }
     }
 

@@ -13,6 +13,7 @@
         ResizeMode="NoResize"
         AllowDrop="True"
         Loaded="Window_Loaded"
+        KeyDown="Window_KeyDown"
         DragEnter="Window_DragEnter"
         DragOver="Window_DragOver"
         DragLeave="Window_DragLeave"

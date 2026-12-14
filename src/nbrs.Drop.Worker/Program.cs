@@ -273,8 +273,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var sortedCount = FolderToolsEngine.SortFolder(request.FilePath, request.SortMode ?? "Type");
-                response = WorkerResponse.Ok(request.Id, pageCount: sortedCount);
+                var sortMoves = FolderToolsEngine.SortFolder(request.FilePath, request.SortMode ?? "Type");
+                response = WorkerResponse.Ok(request.Id, pageCount: sortMoves.Count, movedFiles: sortMoves);
                 break;
 
             case "merge_folder_pdf":
@@ -295,8 +295,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var flattenedCount = FolderToolsEngine.FlattenFolder(request.FilePath);
-                response = WorkerResponse.Ok(request.Id, pageCount: flattenedCount);
+                var flattenMoves = FolderToolsEngine.FlattenFolder(request.FilePath);
+                response = WorkerResponse.Ok(request.Id, pageCount: flattenMoves.Count, movedFiles: flattenMoves);
                 break;
 
             case "scan_duplicates":

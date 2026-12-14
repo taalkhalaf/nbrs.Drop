@@ -17,6 +17,7 @@ public partial class FloatingIconWindow : Window
 {
     private const double EdgeInset = 10;
     private readonly HoldShelfService _holdShelf = new();
+    private readonly UndoService _undoService = new();
     private readonly DispatcherTimer _readyTimer = new() { Interval = TimeSpan.FromSeconds(15) };
 
     private bool _isDockedRight = true;
@@ -26,6 +27,7 @@ public partial class FloatingIconWindow : Window
     private Point _windowStartPosition;
 
     private string? _readyOutputPath;
+    private string? _readySavingsSummary;
     private ContextMenuWindow? _activeMenu;
     private PdfSplitWindow? _activeSplitWindow;
     private PdfMergeWindow? _activeMergeWindow;
@@ -35,6 +37,7 @@ public partial class FloatingIconWindow : Window
     private PdfWatermarkWindow? _activeWatermarkWindow;
     private ImageScanWindow? _activeImageScanWindow;
     private DuplicateCleanWindow? _activeDuplicateCleanWindow;
+    private QuickLookWindow? _activeQuickLookWindow;
 
     public FloatingIconWindow()
     {
@@ -62,7 +65,10 @@ public partial class FloatingIconWindow : Window
         }
     }
 
-    public void EnterReadyToDragState(string outputFilePath)
+    public void EnterReadyToDragState(string outputFilePath) =>
+        EnterReadyToDragStateWithSummary(outputFilePath, null);
+
+    public void EnterReadyToDragStateWithSummary(string outputFilePath, string? savingsSummary)
     {
         if (!File.Exists(outputFilePath))
         {
@@ -70,6 +76,7 @@ public partial class FloatingIconWindow : Window
         }
 
         _readyOutputPath = outputFilePath;
+        _readySavingsSummary = savingsSummary;
         _readyTimer.Stop();
         _readyTimer.Start();
 
@@ -77,7 +84,9 @@ public partial class FloatingIconWindow : Window
         DropSymbol.Foreground = new SolidColorBrush(Color.FromRgb(110, 231, 183));
         StatusLabel.Text = "اسحب";
         StatusLabel.Foreground = new SolidColorBrush(Color.FromRgb(167, 243, 208));
-        ToolTip = $"جاهز للسحب: {Path.GetFileName(outputFilePath)}\nاسحب من الأيقونة لإفلاته في أي مكان، أو انقر باليمين لفتح موقعه.";
+        ToolTip = string.IsNullOrEmpty(savingsSummary)
+            ? $"جاهز للسحب: {Path.GetFileName(outputFilePath)}\nاسحب من الأيقونة لإفلاته في أي مكان، أو انقر باليمين لفتح موقعه."
+            : $"جاهز للسحب: {Path.GetFileName(outputFilePath)}\n{savingsSummary}";
 
         var duration = TimeSpan.FromMilliseconds(200);
         ReadyRing.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, duration));
@@ -90,6 +99,7 @@ public partial class FloatingIconWindow : Window
     {
         _readyTimer.Stop();
         _readyOutputPath = null;
+        _readySavingsSummary = null;
 
         DropSymbol.Symbol = SymbolRegular.ArrowDownload24;
         DropSymbol.Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253));
@@ -298,7 +308,7 @@ public partial class FloatingIconWindow : Window
     {
         if (_activeMenu is { IsVisible: true })
         {
-            _activeMenu.UpdateContext(context, _readyOutputPath);
+            _activeMenu.UpdateContext(context, _readyOutputPath, _readySavingsSummary);
             _activeMenu.PositionBesideIcon(new Rect(Left, Top, Width, Height), _isDockedRight);
             if (activate)
             {
@@ -310,7 +320,9 @@ public partial class FloatingIconWindow : Window
         _activeMenu = new ContextMenuWindow(
             context,
             _holdShelf,
+            _undoService,
             _readyOutputPath,
+            _readySavingsSummary,
             OpenPdfSplitWindow,
             OpenPdfMergeWindow,
             OpenBatchRenameWindow,
@@ -319,7 +331,8 @@ public partial class FloatingIconWindow : Window
             OpenPdfWatermarkWindow,
             OpenImageScanWindow,
             OpenDuplicateCleanWindow,
-            EnterReadyToDragState,
+            OpenQuickLookWindow,
+            EnterReadyToDragStateWithSummary,
             ClearReadyToDragState)
         {
             ShowActivated = activate
@@ -370,7 +383,14 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        _activeRenameWindow = new BatchRenameWindow(files);
+        _activeRenameWindow = new BatchRenameWindow(files, _undoService, msg =>
+        {
+            var context = _holdShelf.HasItems
+                ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
+                : DroppedContext.CreateMockPdf();
+            ShowContextMenu(context, activate: true);
+            _activeMenu?.ShowUndoNotice(msg);
+        });
         _activeRenameWindow.Closed += (_, _) => _activeRenameWindow = null;
         _activeRenameWindow.Show();
         _activeRenameWindow.Activate();
@@ -444,6 +464,29 @@ public partial class FloatingIconWindow : Window
         _activeDuplicateCleanWindow.Closed += (_, _) => _activeDuplicateCleanWindow = null;
         _activeDuplicateCleanWindow.Show();
         _activeDuplicateCleanWindow.Activate();
+    }
+
+    private void OpenQuickLookWindow(string filePath)
+    {
+        _activeQuickLookWindow?.Close();
+        _activeQuickLookWindow = new QuickLookWindow(filePath);
+        _activeQuickLookWindow.Closed += (_, _) => _activeQuickLookWindow = null;
+        _activeQuickLookWindow.Show();
+        _activeQuickLookWindow.Activate();
+    }
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            var tempPath = ClipboardHelper.TrySaveClipboardImage();
+            if (tempPath is not null)
+            {
+                _holdShelf.AddItems(new[] { tempPath });
+                var ctx = FileContextClassifier.Classify(_holdShelf.Items.ToList());
+                ShowContextMenu(ctx, activate: true);
+            }
+        }
     }
 
     private void ContextMenu_Opened(object sender, RoutedEventArgs e)

@@ -112,8 +112,14 @@
                                    FontSize="11"
                                    Foreground="#E5E7EB"
                                    TextTrimming="CharacterEllipsis"
-                                   Margin="0,2,0,6" />
-                        <StackPanel Orientation="Horizontal">
+                                   Margin="0,2,0,2" />
+                        <TextBlock x:Name="ReadySavingsText"
+                                   Visibility="Collapsed"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="#6EE7B7"
+                                   Margin="0,0,0,6" />
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <ui:Button Appearance="Primary"
                                        Content="فتح موقع الملف"
                                        Padding="9,4"
@@ -178,11 +184,11 @@
                     </Button>
                 </Grid>
 
-                <!-- Add to Hold Shelf (for real dropped files) -->
+                <!-- Add to Hold Shelf & Paste Clipboard Image -->
                 <Button x:Name="AddToShelfButton"
                         Visibility="Collapsed"
                         Style="{StaticResource MenuActionButtonStyle}"
-                        Margin="0,0,0,6"
+                        Margin="0,0,0,2"
                         Click="AddToShelf_Click">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -195,6 +201,24 @@
                                    FontSize="12.5"
                                    FontWeight="SemiBold"
                                    Foreground="#BFDBFE"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Button>
+
+                <Button Style="{StaticResource MenuActionButtonStyle}"
+                        Margin="0,0,0,6"
+                        Click="PasteClipboardImage_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Grid.Column="0" Symbol="ClipboardImage24" FontSize="17" Foreground="#93C5FD" />
+                        <TextBlock Grid.Column="1"
+                                   Text="إضافة صورة من الحافظة (Ctrl+V)"
+                                   FontSize="12"
+                                   Foreground="#D1D5DB"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center" />
                     </Grid>
@@ -620,21 +644,49 @@
                                        Click="ClearShelf_Click" />
                         </Grid>
 
-                        <ItemsControl x:Name="ShelfItemsList" MaxHeight="135">
-                            <ItemsControl.ItemTemplate>
+                        <ListBox x:Name="ShelfItemsList"
+                                 MaxHeight="155"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 AllowDrop="True"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 PreviewMouseLeftButtonDown="ShelfItemsList_PreviewMouseLeftButtonDown"
+                                 PreviewMouseMove="ShelfItemsList_PreviewMouseMove"
+                                 DragOver="ShelfItemsList_DragOver"
+                                 Drop="ShelfItemsList_Drop"
+                                 KeyDown="ShelfItemsList_KeyDown">
+                            <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,2">
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0"
+                                        <ui:SymbolIcon Grid.Column="0"
+                                                       Symbol="ReOrderDotsVertical24"
+                                                       FontSize="13"
+                                                       Foreground="#6B7280"
+                                                       Margin="0,0,6,0"
+                                                       Cursor="SizeNS" />
+                                        <TextBlock Grid.Column="1"
                                                    Text="{Binding FileName}"
                                                    FontSize="11.5"
                                                    Foreground="#E5E7EB"
                                                    TextTrimming="CharacterEllipsis"
                                                    VerticalAlignment="Center" />
-                                        <Button Grid.Column="1"
+                                        <Button Grid.Column="2"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="4,2"
+                                                Cursor="Hand"
+                                                Tag="{Binding FullPath}"
+                                                Click="QuickLookShelfItem_Click"
+                                                ToolTip="معاينة سريعة (Space)">
+                                            <ui:SymbolIcon Symbol="Eye20" FontSize="12" Foreground="#93C5FD" />
+                                        </Button>
+                                        <Button Grid.Column="3"
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Padding="4,2"
@@ -646,8 +698,8 @@
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
 
                         <WrapPanel Margin="0,8,0,0">
                             <ui:Button x:Name="ShelfMergeBtn"
@@ -687,14 +739,24 @@
                                    FontSize="11.5"
                                    Foreground="#BFDBFE"
                                    TextWrapping="Wrap" />
-                        <ui:Button x:Name="OpenExportFolderButton"
-                                   Visibility="Collapsed"
-                                   Appearance="Primary"
-                                   Content="فتح مجلد الصور"
-                                   Padding="10,4"
-                                   FontSize="11"
-                                   Margin="0,6,0,0"
-                                   Click="OpenExportFolder_Click" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <ui:Button x:Name="OpenExportFolderButton"
+                                       Visibility="Collapsed"
+                                       Appearance="Primary"
+                                       Content="فتح مجلد الصور"
+                                       Padding="10,4"
+                                       FontSize="11"
+                                       Margin="0,0,6,0"
+                                       Click="OpenExportFolder_Click" />
+                            <ui:Button x:Name="UndoButton"
+                                       Visibility="Collapsed"
+                                       Appearance="Secondary"
+                                       Icon="{ui:SymbolIcon ArrowUndo24}"
+                                       Content="تراجع"
+                                       Padding="10,4"
+                                       FontSize="11"
+                                       Click="UndoLast_Click" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

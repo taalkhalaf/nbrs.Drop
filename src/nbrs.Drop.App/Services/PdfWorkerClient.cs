@@ -348,7 +348,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ ZIP.");
     }
 
-    public async Task<int> SortFolderAsync(
+    public async Task<List<FileMoveRecord>> SortFolderAsync(
         string folderPath,
         string sortMode,
         CancellationToken cancellationToken = default)
@@ -361,7 +361,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             SortMode = sortMode
         }, cancellationToken);
 
-        return response.PageCount;
+        return response.MovedFiles ?? new List<FileMoveRecord>();
     }
 
     public async Task<string> MergeFolderToPdfAsync(
@@ -378,7 +378,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF.");
     }
 
-    public async Task<int> FlattenFolderAsync(
+    public async Task<List<FileMoveRecord>> FlattenFolderAsync(
         string folderPath,
         CancellationToken cancellationToken = default)
     {
@@ -389,7 +389,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             FilePath = folderPath
         }, cancellationToken);
 
-        return response.PageCount;
+        return response.MovedFiles ?? new List<FileMoveRecord>();
     }
 
     public async Task<(List<DuplicateGroupInfo> Groups, List<string> EmptyDirectories)> ScanDuplicatesAsync(

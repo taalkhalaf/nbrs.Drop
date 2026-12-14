@@ -42,5 +42,13 @@ public sealed class HoldShelfService
         }
     }
 
+    public void MoveItem(int oldIndex, int newIndex)
+    {
+        if (oldIndex >= 0 && oldIndex < Items.Count && newIndex >= 0 && newIndex < Items.Count && oldIndex != newIndex)
+        {
+            Items.Move(oldIndex, newIndex);
+        }
+    }
+
     public void Clear() => Items.Clear();
 }

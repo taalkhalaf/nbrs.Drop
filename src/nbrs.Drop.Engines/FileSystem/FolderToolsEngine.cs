@@ -60,7 +60,7 @@ public static class FolderToolsEngine
         return targetZip;
     }
 
-    public static int SortFolder(string folderPath, string mode)
+    public static List<FileMoveRecord> SortFolder(string folderPath, string mode)
     {
         if (!Directory.Exists(folderPath))
         {
@@ -68,7 +68,7 @@ public static class FolderToolsEngine
         }
 
         var files = Directory.GetFiles(folderPath, "*", SearchOption.TopDirectoryOnly);
-        var movedCount = 0;
+        var moves = new List<FileMoveRecord>(files.Length);
 
         foreach (var file in files)
         {
@@ -91,10 +91,10 @@ public static class FolderToolsEngine
             var targetPath = ResolveUniqueFilePath(targetDir, baseName, ext);
 
             File.Move(file, targetPath);
-            movedCount++;
+            moves.Add(new FileMoveRecord(file, targetPath));
         }
 
-        return movedCount;
+        return moves;
     }
 
     public static string MergeFolderToPdf(string folderPath, string? outputPdfPath = null)
@@ -165,29 +165,29 @@ public static class FolderToolsEngine
         }
     }
 
-    public static int FlattenFolder(string folderPath)
+    public static List<FileMoveRecord> FlattenFolder(string folderPath)
     {
         if (!Directory.Exists(folderPath))
         {
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var movedCount = 0;
         var nestedFiles = Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories)
             .Where(f => !string.Equals(Path.GetDirectoryName(f), folderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        var moves = new List<FileMoveRecord>(nestedFiles.Count);
         foreach (var file in nestedFiles)
         {
             var baseName = Path.GetFileNameWithoutExtension(file);
             var ext = Path.GetExtension(file);
             var targetPath = ResolveUniqueFilePath(folderPath, baseName, ext);
             File.Move(file, targetPath);
-            movedCount++;
+            moves.Add(new FileMoveRecord(file, targetPath));
         }
 
         DeleteEmptySubdirectories(folderPath);
-        return movedCount;
+        return moves;
     }
 
     public static (List<DuplicateGroupInfo> Groups, List<string> EmptyDirectories) ScanDuplicatesAndEmpty(string folderPath)

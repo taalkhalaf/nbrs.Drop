@@ -16,6 +16,8 @@ public sealed record DuplicateFileEntry(string FullPath, long SizeBytes);
 
 public sealed record DuplicateGroupInfo(string Sha256Hash, long SizeBytes, List<string> FilePaths);
 
+public sealed record FileMoveRecord(string SourcePath, string TargetPath);
+
 public sealed class WatermarkOptions
 {
     public string? WatermarkText { get; set; }
@@ -66,6 +68,7 @@ public sealed class WorkerResponse
     public List<string>? OutputFiles { get; set; }
     public List<DuplicateGroupInfo>? DuplicateGroups { get; set; }
     public List<string>? EmptyDirectories { get; set; }
+    public List<FileMoveRecord>? MovedFiles { get; set; }
 
     public static WorkerResponse Ok(
         string id,
@@ -76,7 +79,8 @@ public sealed class WorkerResponse
         string? outputDirectory = null,
         List<string>? outputFiles = null,
         List<DuplicateGroupInfo>? duplicateGroups = null,
-        List<string>? emptyDirectories = null) =>
+        List<string>? emptyDirectories = null,
+        List<FileMoveRecord>? movedFiles = null) =>
         new()
         {
             Id = id,
@@ -88,7 +92,8 @@ public sealed class WorkerResponse
             OutputDirectory = outputDirectory,
             OutputFiles = outputFiles,
             DuplicateGroups = duplicateGroups,
-            EmptyDirectories = emptyDirectories
+            EmptyDirectories = emptyDirectories,
+            MovedFiles = movedFiles
         };
 
     public static WorkerResponse Fail(string id, string error) =>
