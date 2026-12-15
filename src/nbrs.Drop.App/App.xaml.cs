@@ -33,6 +33,34 @@ public partial class App : Application
 
         _floatingIconWindow = new FloatingIconWindow();
         _floatingIconWindow.Show();
+
+        if (SettingsService.Current.General.CheckForUpdatesOnStartup)
+        {
+            _ = CheckForUpdatesOnStartupQuietlyAsync();
+        }
+    }
+
+    private async Task CheckForUpdatesOnStartupQuietlyAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var result = await UpdateService.CheckForUpdatesAsync();
+            if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Release is not null)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (_floatingIconWindow is { IsLoaded: true })
+                    {
+                        UpdateWindow.ShowSingle(result.Release, result.CurrentVersionDisplay);
+                    }
+                });
+            }
+        }
+        catch
+        {
+            // Silently ignore offline or GitHub API rate-limit errors during background startup check
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

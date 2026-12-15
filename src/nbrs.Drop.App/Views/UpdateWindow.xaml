@@ -1,0 +1,156 @@
+<ui:FluentWindow x:Class="nbrs.Drop.App.Views.UpdateWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="nbrs.Drop — تحديث جديد متاح"
+                 Width="580"
+                 Height="450"
+                 MinWidth="500"
+                 MinHeight="380"
+                 FlowDirection="RightToLeft"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Acrylic"
+                 WindowCornerPreference="Round"
+                 Closed="Window_Closed">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="nbrs.Drop — تحديث جديد متاح على GitHub"
+                     ShowMaximize="False"
+                     ShowMinimize="False"
+                     Padding="14,6">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="ArrowSyncCircle24" Foreground="#60A5FA" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!-- Version Header Card -->
+        <Border Grid.Row="1"
+                Margin="20,4,20,10"
+                Padding="14,12"
+                CornerRadius="14"
+                Background="{StaticResource GlassCardBrush}"
+                BorderBrush="{StaticResource SubtleBorderBrush}"
+                BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <TextBlock x:Name="VersionHeadlineText"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#F9FAFB" />
+                    <TextBlock x:Name="CurrentVersionSubText"
+                               FontSize="12"
+                               Foreground="{StaticResource MutedTextBrush}"
+                               Margin="0,3,0,0" />
+                </StackPanel>
+
+                <Border Grid.Column="1"
+                        Background="{StaticResource SuccessSoftBrush}"
+                        CornerRadius="8"
+                        Padding="10,4"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="BadgeTagText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource SuccessForegroundBrush}" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Release Notes Summary -->
+        <Border Grid.Row="2"
+                Margin="20,0,20,10"
+                Padding="14,12"
+                CornerRadius="14"
+                Background="{StaticResource GlassCardBrush}"
+                BorderBrush="{StaticResource SubtleBorderBrush}"
+                BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="ملخص التغييرات:"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="#93C5FD"
+                           Margin="0,0,0,8" />
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="ReleaseNotesText"
+                               FontSize="12.5"
+                               Foreground="#E5E7EB"
+                               TextWrapping="Wrap"
+                               LineHeight="20" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Download Progress Bar -->
+        <StackPanel x:Name="ProgressPanel"
+                    Grid.Row="3"
+                    Visibility="Collapsed"
+                    Margin="20,0,20,10">
+            <ProgressBar x:Name="DownloadProgressBar"
+                         Minimum="0"
+                         Maximum="100"
+                         Height="8"
+                         Margin="0,0,0,6" />
+            <TextBlock x:Name="ProgressStatusText"
+                       FontSize="11.5"
+                       Foreground="#93C5FD"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Actions Footer -->
+        <Grid Grid.Row="4" Margin="20,0,20,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ui:Button x:Name="LaterBtn"
+                       Grid.Column="0"
+                       Appearance="Transparent"
+                       Content="لاحقاً"
+                       Padding="12,9"
+                       Click="Later_Click" />
+
+            <ui:Button x:Name="OpenGitHubBtn"
+                       Grid.Column="2"
+                       Appearance="Secondary"
+                       Icon="{ui:SymbolIcon Open24}"
+                       Content="فتح صفحة GitHub"
+                       Padding="14,9"
+                       Margin="0,0,8,0"
+                       Click="OpenGitHub_Click" />
+
+            <ui:Button x:Name="InstallUpdateBtn"
+                       Grid.Column="3"
+                       Appearance="Primary"
+                       Icon="{ui:SymbolIcon ArrowDownload24}"
+                       Content="تحميل وتثبيت التحديث الآن"
+                       Padding="16,9"
+                       FontWeight="SemiBold"
+                       Click="InstallUpdate_Click" />
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

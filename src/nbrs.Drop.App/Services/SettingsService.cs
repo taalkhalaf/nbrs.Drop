@@ -9,6 +9,7 @@ namespace nbrs.Drop.App.Services;
 public sealed class GeneralSettings
 {
     public bool LaunchAtStartup { get; set; }
+    public bool CheckForUpdatesOnStartup { get; set; } = true;
     public double IdleOpacity { get; set; } = 0.86;
     public int DragOutDurationSeconds { get; set; } = 15;
     public bool UseCustomOutputFolder { get; set; }
@@ -139,10 +140,12 @@ public static class SettingsService
         double idleOpacity,
         int dragOutDurationSeconds,
         bool useCustomOutputFolder,
-        string customOutputFolder)
+        string customOutputFolder,
+        bool checkForUpdatesOnStartup = true)
     {
         var general = Current.General;
         general.LaunchAtStartup = launchAtStartup;
+        general.CheckForUpdatesOnStartup = checkForUpdatesOnStartup;
         general.IdleOpacity = Math.Clamp(idleOpacity, 0.50, 1.0);
         general.DragOutDurationSeconds = dragOutDurationSeconds is 10 or 15 or 30 ? dragOutDurationSeconds : 15;
         general.UseCustomOutputFolder = useCustomOutputFolder;

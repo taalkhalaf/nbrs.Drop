@@ -4,9 +4,9 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="nbrs.Drop — الإعدادات"
                  Width="780"
-                 Height="570"
+                 Height="595"
                  MinWidth="680"
-                 MinHeight="500"
+                 MinHeight="520"
                  FlowDirection="RightToLeft"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
@@ -52,6 +52,11 @@
 
                         <CheckBox x:Name="StartupCheckBox"
                                   Content="التشغيل التلقائي مع بدء تشغيل ويندوز"
+                                  Margin="0,0,0,10" />
+
+                        <CheckBox x:Name="AutoUpdateCheckBox"
+                                  Content="التحقق التلقائي من التحديثات عند التشغيل"
+                                  IsChecked="True"
                                   Margin="0,0,0,16" />
 
                         <TextBlock x:Name="OpacityLabel"
@@ -315,7 +320,8 @@
                                    FontSize="22"
                                    FontWeight="Bold"
                                    Foreground="#F9FAFB" />
-                        <TextBlock Text="الإصدار v1.0.0 • أداة ويندوز محلية خفيفة للـ PDF والصور والمجلدات"
+                        <TextBlock x:Name="AboutVersionText"
+                                   Text="الإصدار v1.0.0 • أداة ويندوز محلية خفيفة للـ PDF والصور والمجلدات"
                                    FontSize="12.5"
                                    Foreground="#93C5FD"
                                    Margin="0,4,0,14" />
@@ -325,20 +331,34 @@
                                    Foreground="#D1D5DB"
                                    Margin="0,0,0,16" />
 
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button Appearance="Primary"
+                        <WrapPanel Margin="0,0,0,12">
+                            <ui:Button x:Name="CheckUpdatesBtn"
+                                       Appearance="Primary"
+                                       Icon="{ui:SymbolIcon ArrowSync24}"
+                                       Content="التحقق من التحديثات"
+                                       Padding="14,9"
+                                       Margin="0,0,10,8"
+                                       Click="CheckUpdates_Click" />
+
+                            <ui:Button Appearance="Secondary"
                                        Icon="{ui:SymbolIcon Open24}"
                                        Content="مستودع GitHub (taalkhalaf/nbrs.Drop)"
                                        Padding="14,9"
-                                       Margin="0,0,10,0"
+                                       Margin="0,0,10,8"
                                        Click="OpenGitHub_Click" />
 
                             <ui:Button Appearance="Secondary"
                                        Icon="{ui:SymbolIcon FolderOpen24}"
                                        Content="فتح مجلد الإعدادات"
                                        Padding="14,9"
+                                       Margin="0,0,0,8"
                                        Click="OpenAppDataFolder_Click" />
-                        </StackPanel>
+                        </WrapPanel>
+
+                        <TextBlock x:Name="AboutUpdateStatusText"
+                                   FontSize="12.5"
+                                   Foreground="#93C5FD"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </TabItem>

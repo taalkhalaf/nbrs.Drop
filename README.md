@@ -2,7 +2,17 @@
 
 # nbrs.Drop (v1.0.0)
 
+[![تحميل أحدث إصدار | Download Latest Release](https://img.shields.io/github/v/release/taalkhalaf/nbrs.Drop?label=%D8%AA%D8%AD%D9%85%D9%8A%D9%84%20%D8%A3%D8%AD%D8%AF%D8%AB%20%D8%A5%D8%B5%D8%AF%D8%A7%D8%B1%20%7C%20Download%20Latest&style=for-the-badge&color=2563EB)](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)
+
+> **⬇️ [اضغط هنا لتحميل أحدث إصدار لويندوز (نسخة محمولة جاهزة)](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)**  
+> **⬇️ [Click here to download the latest Windows x64 Portable Release](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)**
+
 أداة ويندوز خفيفة ومفتوحة المصدر تعمل في الخلفية بأسلوب **الأيقونة العائمة (Floating Icon)**، تتيح تنفيذ عمليات سريعة وذكية على ملفات الـ PDF والصور والمجلدات محلياً بالكامل مع استهلاك منخفض جداً للذاكرة في وضع الخمول.
+
+## طريقة التحميل والتشغيل (للمستخدمين)
+
+1. ادخل إلى صفحة الإصدارات ([**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)) وحمّل ملف الحزمة المحمولة `nbrs.Drop-vX.X.X-win-x64-portable.zip`.
+2. فك الضغط عن الملف في أي مجلد وشغّل **`nbrs.Drop.App.exe`** مباشرةً (نسخة مستقلة بالكامل؛ **دون الحاجة** لتثبيت `.NET` أو بناء الكود).
 
 ## الميزات المنجزة في الإصدار v1.0.0
 
@@ -33,9 +43,10 @@
 - **دمج PDF** (فوري أو مع إعادة الترتيب)، **ضغط ZIP** (سريع أو بكلمة مرور `AES-256` عبر `SharpZipLib`)، و**إعادة تسمية جماعية** مع معاينة فورية.
 - **تصنيف وترتيب تلقائي** (حسب النوع أو التاريخ)، **دمج محتويات المجلد في PDF**، **تسطيح المجلد (`Flatten`)**، و**تنظيف المكرر والفارغ** بفحص بصمة `SHA-256` والنقل الآمن لسلة المحذوفات.
 
-### 5. السحابة الشخصية والإعدادات والضغط التلقائي
-- **التخزين السحابي عبر Supabase Storage:** رفع فوري ونسخ الرابط (عام دائم، أو مؤقت 24 ساعة / 7 أيام عبر Signed URLs)، مع سجل آخر 20 ملفاً وإمكانية الحذف من السحابة، وتشفير مفتاح الـ API محلياً عبر **Windows DPAPI (`CurrentUser`)**.
+### 5. السحابة الشخصية والإعدادات والتحديث التلقائي
+- **التخزين السحابي عبر Supabase Storage:** رفع فوري ونسخ الرابط (مؤقت 24 ساعة افتراضياً / 7 أيام عبر Signed URLs، أو عام دائم)، مع سجل آخر 20 ملفاً وإمكانية الحذف من السحابة، وتشفير مفتاح الـ API محلياً عبر **Windows DPAPI (`CurrentUser`)**.
 - **الضغط التلقائي بعد التعديل (`Auto-ZIP`):** ضغط المخرجات المتعددة تلقائياً في ملف ZIP واحد مع خيار حذف الملفات الوسيطة.
+- **التحديث التلقائي من GitHub Releases:** التحقق من توفر إصدارات جديدة وتحميل وتثبيت التحديث بضغطة زر مع الحفاظ الكامل على الإعدادات المحفوظة.
 - **نافذة إعدادات شاملة:** التشغيل التلقائي مع ويندوز، شفافية الأيقونة، مدة `Drag-Out`، مجلد الحفظ الافتراضي، وجودة الصور.
 
 ## التقنيات المستخدمة (Tech Stack)
@@ -44,7 +55,7 @@
 - **عزل المعالجة:** `nbrs.Drop.Worker` (تواصل NDJSON عبر `stdin`/`stdout` وتفريغ كامل للذاكرة فور انتهاء المهمة)
 - **محركات المعالجة المحلية:** `PDFiumCore`، `QPdfNet / QPDF`، `SkiaSharp` + `HarfBuzzSharp`، `OpenCvSharp4`، `SharpZipLib`
 
-## البناء والتشغيل
+## البناء من المصدر (للمطورين)
 
 ```powershell
 # بناء الحل في وضع Release
@@ -60,7 +71,14 @@ dotnet run --project src/nbrs.Drop.App/nbrs.Drop.App.csproj -c Release
 
 # nbrs.Drop (v1.0.0 — English)
 
+> **⬇️ [Download Latest Portable Release for Windows (x64)](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)**
+
 A lightweight, offline-first Windows background utility built around a **Floating Edge Icon** and a **Context-Aware Vertical Menu** for fast local PDF, image, and folder workflows with minimal idle RAM usage.
+
+## Download & Run (For Users)
+
+1. Go to [**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest) and download `nbrs.Drop-vX.X.X-win-x64-portable.zip`.
+2. Extract the archive anywhere and run **`nbrs.Drop.App.exe`** directly (self-contained portable build — **no `.NET` installation or code compilation required**).
 
 ## Key Features (v1.0.0)
 
@@ -68,9 +86,9 @@ A lightweight, offline-first Windows background utility built around a **Floatin
 - **PDF Suite:** **Split with Pre-Naming** (async PDFium thumbnails, bulk paste, smart templates), **3-Level Compress** with savings report, **PDF to JPG/PNG**, **Organize Pages** (delete, rotate, reorder), **Flatten**, **Grayscale**, **256-bit Protect/Unlock**, and **Arabic Vector Watermark & Page Numbers** (`SkiaSharp` + `HarfBuzzSharp`).
 - **Image Tools & Scan to PDF:** CamScanner-style **4-point perspective cropper** with magnifying loupe & **OpenCvSharp** enhancement filters exporting to **A4 PDF**, instant format conversion (`JPG`, `PNG`, `WebP`, `ICO`), resize (`50%`, `1080px`, custom) with savings report, EXIF stripping, and Images-to-PDF.
 - **Folder & Batch Tools:** Instant/reorder **PDF Merge**, **ZIP** (including **AES-256 password-protected** via `SharpZipLib`), **Batch Rename**, **Auto-Sort** (by type or date), **Folder Flatten**, and **SHA-256 Duplicate & Empty Folder Cleaner** (moves duplicates safely to the Windows Recycle Bin).
-- **Personal Cloud & Settings:** **Supabase Storage** upload & link sharing (public or 24h/7d signed URLs) with **Windows DPAPI** key encryption, 20-item upload history with remote delete, **Post-Action Auto-ZIP** pipeline, and a 5-tab Fluent Settings window.
+- **Personal Cloud, Auto-Updater & Settings:** **Supabase Storage** upload & link sharing (24h/7d signed URLs or public) with **Windows DPAPI** key encryption, 20-item upload history with remote delete, **GitHub Releases Auto-Updater**, **Post-Action Auto-ZIP** pipeline, and a 5-tab Fluent Settings window.
 
-## Build & Run
+## Build from Source (For Developers)
 
 Requires Windows 10/11 and the **.NET 8 SDK**.
 

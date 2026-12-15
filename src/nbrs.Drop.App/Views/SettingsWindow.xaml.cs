@@ -24,6 +24,7 @@ public partial class SettingsWindow : FluentWindow
     {
         var general = SettingsService.Current.General;
         StartupCheckBox.IsChecked = general.LaunchAtStartup || SettingsService.IsStartupEnabledInRegistry();
+        AutoUpdateCheckBox.IsChecked = general.CheckForUpdatesOnStartup;
         OpacitySlider.Value = Math.Clamp(general.IdleOpacity, 0.50, 1.0);
         OpacityLabel.Text = $"شفافية الأيقونة في وضع الخمول: {(int)Math.Round(OpacitySlider.Value * 100)}%";
 
@@ -47,6 +48,8 @@ public partial class SettingsWindow : FluentWindow
         {
             SettingsStatusText.Text = "تم تحميل الإعدادات المشفرة بنجاح.";
         }
+
+        AboutVersionText.Text = $"الإصدار v{UpdateService.GetCurrentVersionDisplay()} • أداة ويندوز محلية خفيفة للـ PDF والصور والمجلدات";
     }
 
     private static void SelectComboByTag(ComboBox combo, string tag)
@@ -102,7 +105,8 @@ public partial class SettingsWindow : FluentWindow
             OpacitySlider.Value,
             durSec,
             SaveCustomRadio.IsChecked == true,
-            CustomOutputFolderBox.Text);
+            CustomOutputFolderBox.Text,
+            AutoUpdateCheckBox.IsChecked == true);
 
         _onGeneralSettingsChanged?.Invoke();
         GeneralStatusText.Text = "تم حفظ الإعدادات العامة وتطبيقها فوراً.";
@@ -132,6 +136,7 @@ public partial class SettingsWindow : FluentWindow
 
     private bool _isTestingConnection;
     private bool _isDeletingHistory;
+    private bool _isCheckingUpdates;
 
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
     {
@@ -262,6 +267,47 @@ public partial class SettingsWindow : FluentWindow
         finally
         {
             _isDeletingHistory = false;
+        }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCheckingUpdates)
+        {
+            return;
+        }
+
+        try
+        {
+            _isCheckingUpdates = true;
+            CheckUpdatesBtn.IsEnabled = false;
+            AboutUpdateStatusText.Text = "جارٍ التحقق من وجود تحديثات عبر GitHub...";
+
+            var result = await UpdateService.CheckForUpdatesAsync();
+            switch (result.Status)
+            {
+                case UpdateCheckStatus.UpToDate:
+                    AboutUpdateStatusText.Text = $"أنت على أحدث إصدار (v{result.CurrentVersionDisplay}).";
+                    break;
+
+                case UpdateCheckStatus.UpdateAvailable when result.Release is not null:
+                    AboutUpdateStatusText.Text = $"يتوفر إصدار جديد (v{result.Release.VersionDisplay})!";
+                    UpdateWindow.ShowSingle(result.Release, result.CurrentVersionDisplay);
+                    break;
+
+                default:
+                    AboutUpdateStatusText.Text = result.StatusMessage ?? "تعذر التحقق من التحديثات حالياً.";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            AboutUpdateStatusText.Text = $"تعذر التحقق من التحديثات: {ex.Message}";
+        }
+        finally
+        {
+            _isCheckingUpdates = false;
+            CheckUpdatesBtn.IsEnabled = true;
         }
     }
 
