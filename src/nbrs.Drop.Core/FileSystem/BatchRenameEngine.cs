@@ -1,3 +1,4 @@
+using nbrs.Drop.Core.Ipc;
 using nbrs.Drop.Core.Templates;
 
 namespace nbrs.Drop.Core.FileSystem;
@@ -24,11 +25,20 @@ public static class BatchRenameEngine
         var dateTag = DateTime.Now.ToString("yyyy-MM-dd");
         var results = new List<BatchRenamePreviewItem>(filePaths.Count);
         var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var existingByDir = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
         for (var i = 0; i < filePaths.Count; i++)
         {
             var sourcePath = filePaths[i];
             var dir = Path.GetDirectoryName(sourcePath) ?? string.Empty;
+            if (!existingByDir.TryGetValue(dir, out var existingInDir))
+            {
+                existingInDir = Directory.Exists(dir)
+                    ? new HashSet<string>(Directory.EnumerateFiles(dir), StringComparer.OrdinalIgnoreCase)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                existingByDir[dir] = existingInDir;
+            }
+
             var oldName = Path.GetFileName(sourcePath);
             var baseName = Path.GetFileNameWithoutExtension(sourcePath);
             var ext = Path.GetExtension(sourcePath);
@@ -57,7 +67,7 @@ public static class BatchRenameEngine
             }
 
             var combinedBase = SmartNamingTemplate.Format(null, string.Join("_", parts), i + 1);
-            var targetPath = ResolveUniqueTargetPath(dir, combinedBase, ext, sourcePath, usedPaths);
+            var targetPath = ResolveUniqueTargetPath(dir, combinedBase, ext, sourcePath, usedPaths, existingInDir);
             var newName = Path.GetFileName(targetPath);
 
             results.Add(new BatchRenamePreviewItem(sourcePath, oldName, newName, targetPath));
@@ -66,9 +76,9 @@ public static class BatchRenameEngine
         return results;
     }
 
-    public static int Apply(IReadOnlyList<BatchRenamePreviewItem> items)
+    public static List<FileMoveRecord> Apply(IReadOnlyList<BatchRenamePreviewItem> items)
     {
-        var renamedCount = 0;
+        var applied = new List<FileMoveRecord>();
         foreach (var item in items)
         {
             if (string.Equals(item.SourcePath, item.TargetPath, StringComparison.OrdinalIgnoreCase))
@@ -78,12 +88,23 @@ public static class BatchRenameEngine
 
             if (File.Exists(item.SourcePath) && !File.Exists(item.TargetPath))
             {
-                File.Move(item.SourcePath, item.TargetPath);
-                renamedCount++;
+                try
+                {
+                    File.Move(item.SourcePath, item.TargetPath);
+                    applied.Add(new FileMoveRecord(item.SourcePath, item.TargetPath));
+                }
+                catch (IOException)
+                {
+                    // Skip locked files without losing undo for already-renamed files
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Skip inaccessible files
+                }
             }
         }
 
-        return renamedCount;
+        return applied;
     }
 
     private static string ResolveUniqueTargetPath(
@@ -91,7 +112,8 @@ public static class BatchRenameEngine
         string baseName,
         string extension,
         string sourcePath,
-        HashSet<string> usedPaths)
+        HashSet<string> usedPaths,
+        HashSet<string> existingInDir)
     {
         var candidate = Path.Combine(directory, $"{baseName}{extension}");
         var counter = 2;
@@ -99,7 +121,7 @@ public static class BatchRenameEngine
         while (true)
         {
             var isSameAsSelf = string.Equals(candidate, sourcePath, StringComparison.OrdinalIgnoreCase);
-            if (usedPaths.Add(candidate) && (isSameAsSelf || !File.Exists(candidate)))
+            if (usedPaths.Add(candidate) && (isSameAsSelf || !existingInDir.Contains(candidate)))
             {
                 return candidate;
             }

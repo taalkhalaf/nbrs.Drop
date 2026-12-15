@@ -19,10 +19,16 @@ public partial class App : Application
         {
             LogError("DispatcherUnhandledException", args.Exception);
             args.Handled = true;
+            MessageBox.Show(
+                $"حدث خطأ غير متوقع:\n{args.Exception.Message}",
+                "nbrs.Drop",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         };
 
         base.OnStartup(e);
 
+        ClipboardHelper.CleanupAllTempClipboardFiles();
         ApplicationThemeManager.Apply(ApplicationTheme.Dark);
 
         _floatingIconWindow = new FloatingIconWindow();
@@ -31,6 +37,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _ = WorkerHostService.ShutdownIdleAsync();
         ClipboardHelper.CleanupAllTempClipboardFiles();
         base.OnExit(e);
     }
@@ -38,7 +45,16 @@ public partial class App : Application
     private static void LogError(string kind, Exception? ex)
     {
         if (ex is null) return;
-        var logPath = Path.Combine(AppContext.BaseDirectory, "crash.log");
-        File.AppendAllText(logPath, $"[{DateTime.Now:O}] {kind}: {ex}\n\n");
+        try
+        {
+            var logsDir = Path.Combine(SettingsService.AppDataFolder, "logs");
+            Directory.CreateDirectory(logsDir);
+            var logPath = Path.Combine(logsDir, "crash.log");
+            File.AppendAllText(logPath, $"[{DateTime.Now:O}] {kind}: {ex}\n\n");
+        }
+        catch
+        {
+            // Never crash inside the exception logger
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using PDFiumCore;
+using SkiaSharp;
 
 namespace nbrs.Drop.Engines.Pdf;
 
@@ -8,21 +9,42 @@ namespace nbrs.Drop.Engines.Pdf;
 /// </summary>
 public sealed class PdfThumbnailEngine : IDisposable
 {
+    private static readonly object LibraryLock = new();
+    private static bool _libraryInitialized;
+
     private FpdfDocumentT? _document;
-    private bool _libraryInitialized;
     private bool _disposed;
 
     public int PageCount { get; private set; }
 
+    public static void EnsureLibraryInitialized()
+    {
+        lock (LibraryLock)
+        {
+            if (!_libraryInitialized)
+            {
+                fpdfview.FPDF_InitLibrary();
+                _libraryInitialized = true;
+            }
+        }
+    }
+
+    public static void DestroyLibrary()
+    {
+        lock (LibraryLock)
+        {
+            if (_libraryInitialized)
+            {
+                fpdfview.FPDF_DestroyLibrary();
+                _libraryInitialized = false;
+            }
+        }
+    }
+
     public int OpenDocument(string filePath)
     {
         CloseDocument();
-
-        if (!_libraryInitialized)
-        {
-            fpdfview.FPDF_InitLibrary();
-            _libraryInitialized = true;
-        }
+        EnsureLibraryInitialized();
 
         _document = fpdfview.FPDF_LoadDocument(filePath, null);
         if (_document is null || _document.__Instance == nint.Zero)
@@ -32,6 +54,16 @@ public sealed class PdfThumbnailEngine : IDisposable
 
         PageCount = fpdfview.FPDF_GetPageCount(_document);
         return PageCount;
+    }
+
+    public byte[] RenderPageThumbnailJpeg(int pageIndex, int maxWidth = 340, int quality = 85)
+    {
+        var bmpBytes = RenderPageThumbnailBmp(pageIndex, maxWidth);
+        using var bitmap = SKBitmap.Decode(bmpBytes)
+            ?? throw new InvalidOperationException($"تعذر ترميز الصفحة {pageIndex + 1}.");
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, quality);
+        return data.ToArray();
     }
 
     public byte[] RenderPageThumbnailBmp(int pageIndex, int maxWidth = 340)
@@ -143,12 +175,6 @@ public sealed class PdfThumbnailEngine : IDisposable
         }
 
         CloseDocument();
-        if (_libraryInitialized)
-        {
-            fpdfview.FPDF_DestroyLibrary();
-            _libraryInitialized = false;
-        }
-
         _disposed = true;
     }
 }

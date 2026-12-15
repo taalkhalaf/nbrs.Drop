@@ -14,6 +14,7 @@
         ResizeMode="NoResize"
         AllowDrop="True"
         Loaded="Window_Loaded"
+        Closed="Window_Closed"
         KeyDown="Window_KeyDown"
         DragEnter="Window_DragEnter"
         DragOver="Window_DragOver"
@@ -32,7 +33,7 @@
                       Click="DismissReadyOutput_Click" />
             <Separator x:Name="ReadyMenuSeparator" Visibility="Collapsed" />
             <MenuItem Header="فتح القائمة السريعة" Click="OpenMenu_Click" />
-            <MenuItem Header="فتح معاينة تقسيم PDF" Click="OpenSplitPreview_Click" />
+            <MenuItem Header="تقسيم ملف PDF..." Click="OpenSplitPreview_Click" />
             <MenuItem Header="الإعدادات والسحابة..." Click="OpenSettings_Click" />
             <Separator />
             <MenuItem Header="نقل للحافة المقابلة" Click="ToggleEdge_Click" />

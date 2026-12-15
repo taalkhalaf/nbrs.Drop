@@ -130,9 +130,8 @@ public partial class PdfMergeWindow : FluentWindow
             MergeButton.IsEnabled = false;
             StatusText.Text = "جارٍ دمج الملفات عبر QPDF...";
 
-            await using var worker = new PdfWorkerClient();
-            worker.Start();
-            var outputPath = await worker.MergePdfsAsync(_items.Select(i => i.FullPath).ToList());
+            var outputPath = await WorkerHostService.ExecuteAsync(
+                worker => worker.MergePdfsAsync(_items.Select(i => i.FullPath).ToList()));
 
             _onMerged(outputPath);
             Close();

@@ -69,16 +69,19 @@ public static class ClipboardHelper
                 return;
             }
 
-            foreach (var file in Directory.EnumerateFiles(TempFolder, "clipboard_*.png")
-                         .Concat(Directory.EnumerateFiles(TempFolder, "share_*.zip")))
+            var patterns = new[] { "clipboard_*.png", "share_*.zip", "nbrs_fimg_*.pdf", "nbrs_overlay_*.pdf" };
+            foreach (var pattern in patterns)
             {
-                try
+                foreach (var file in Directory.EnumerateFiles(TempFolder, pattern))
                 {
-                    File.Delete(file);
-                }
-                catch
-                {
-                    // Ignore individual file lock
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch
+                    {
+                        // Ignore individual file lock
+                    }
                 }
             }
         }

@@ -171,8 +171,10 @@
                             IsHitTestVisible="False">
                         <Grid>
                             <Image x:Name="LoupeImage" Stretch="None" />
-                            <Line X1="68" Y1="52" X2="68" Y2="84" Stroke="#EF4444" StrokeThickness="1.5" />
-                            <Line X1="52" Y1="68" X2="84" Y2="68" Stroke="#EF4444" StrokeThickness="1.5" />
+                            <Canvas Width="136" Height="136" FlowDirection="LeftToRight">
+                                <Line x:Name="LoupeCrosshairV" X1="68" Y1="52" X2="68" Y2="84" Stroke="#EF4444" StrokeThickness="1.5" />
+                                <Line x:Name="LoupeCrosshairH" X1="52" Y1="68" X2="84" Y2="68" Stroke="#EF4444" StrokeThickness="1.5" />
+                            </Canvas>
                         </Grid>
                     </Border>
                 </Grid>

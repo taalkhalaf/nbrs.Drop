@@ -13,6 +13,7 @@
         SizeToContent="WidthAndHeight"
         KeyDown="Window_KeyDown"
         Deactivated="Window_Deactivated"
+        SizeChanged="Window_SizeChanged"
         Loaded="Window_Loaded">
 
     <Window.Resources>
@@ -93,7 +94,8 @@
                                   Color="#000000" />
             </Border.Effect>
 
-            <StackPanel>
+            <ScrollViewer MaxHeight="580" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="MenuRootStack">
                 <!-- Ready-to-Drag Output Banner -->
                 <Border x:Name="ReadyOutputBanner"
                         Visibility="Collapsed"
@@ -826,7 +828,8 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </Window>

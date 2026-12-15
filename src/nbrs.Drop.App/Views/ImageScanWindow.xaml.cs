@@ -43,15 +43,15 @@ public partial class ImageScanWindow : FluentWindow
         _pages = imagePaths.Select(p => new ScanPageState { ImagePath = p }).ToList();
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         _workerClient.Start();
-        LoadCurrentPage();
+        await LoadCurrentPageAsync();
     }
 
     private ScanPageState CurrentPage => _pages[_currentIndex];
 
-    private void LoadCurrentPage()
+    private async Task LoadCurrentPageAsync()
     {
         _isShowingProcessedPreview = false;
         ProcessedPreviewImage.Visibility = Visibility.Collapsed;
@@ -67,9 +67,38 @@ public partial class ImageScanWindow : FluentWindow
         FilterEnhanced.IsChecked = state.Filter == "EnhancedColor";
         FilterBW.IsChecked = state.Filter == "SharpBW";
 
-        _currentDisplayBitmap = LoadRotatedBitmap(state.ImagePath, state.RotationDegrees);
-        SourceImage.Source = _currentDisplayBitmap;
-        UpdateOverlayGeometry();
+        try
+        {
+            _currentDisplayBitmap = LoadRotatedBitmap(state.ImagePath, state.RotationDegrees);
+            SourceImage.Source = _currentDisplayBitmap;
+            UpdateOverlayGeometry();
+        }
+        catch
+        {
+            // Fallback to Worker (OpenCV) for WebP or formats without WIC codec
+            try
+            {
+                StatusText.Text = "جارٍ فك ترميز الصورة...";
+                var bmpBytes = await _workerClient.PreviewScanAsync(
+                    new ScanPageSpec(state.ImagePath, new List<ScanPoint>(), "Original", state.RotationDegrees),
+                    maxWidth: 1400);
+                using var ms = new MemoryStream(bmpBytes);
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.StreamSource = ms;
+                bmp.EndInit();
+                bmp.Freeze();
+                _currentDisplayBitmap = bmp;
+                SourceImage.Source = _currentDisplayBitmap;
+                UpdateOverlayGeometry();
+                StatusText.Text = "اسحب زوايا المستند الأربع لضبط القص، ثم اختر الفلتر واضغط حفظ كـ A4 PDF.";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = $"تعذر تحميل الصورة: {ex.Message}";
+            }
+        }
     }
 
     private static BitmapSource LoadRotatedBitmap(string path, int rotationDegrees)
@@ -196,30 +225,42 @@ public partial class ImageScanWindow : FluentWindow
         var cropped = new CroppedBitmap(_currentDisplayBitmap, new Int32Rect(x, y, cw, ch));
         var scaled = new TransformedBitmap(cropped, new ScaleTransform(2.0, 2.0));
         LoupeImage.Source = scaled;
+
+        var localX = Math.Clamp((cx - x) * 2.0, 4, 132);
+        var localY = Math.Clamp((cy - y) * 2.0, 4, 132);
+        LoupeCrosshairV.X1 = localX;
+        LoupeCrosshairV.X2 = localX;
+        LoupeCrosshairV.Y1 = localY - 16;
+        LoupeCrosshairV.Y2 = localY + 16;
+
+        LoupeCrosshairH.X1 = localX - 16;
+        LoupeCrosshairH.X2 = localX + 16;
+        LoupeCrosshairH.Y1 = localY;
+        LoupeCrosshairH.Y2 = localY;
     }
 
-    private void PrevImage_Click(object sender, RoutedEventArgs e)
+    private async void PrevImage_Click(object sender, RoutedEventArgs e)
     {
         if (_currentIndex > 0)
         {
             _currentIndex--;
-            LoadCurrentPage();
+            await LoadCurrentPageAsync();
         }
     }
 
-    private void NextImage_Click(object sender, RoutedEventArgs e)
+    private async void NextImage_Click(object sender, RoutedEventArgs e)
     {
         if (_currentIndex < _pages.Count - 1)
         {
             _currentIndex++;
-            LoadCurrentPage();
+            await LoadCurrentPageAsync();
         }
     }
 
-    private void Rotate_Click(object sender, RoutedEventArgs e)
+    private async void Rotate_Click(object sender, RoutedEventArgs e)
     {
         CurrentPage.RotationDegrees = (CurrentPage.RotationDegrees + 90) % 360;
-        LoadCurrentPage();
+        await LoadCurrentPageAsync();
     }
 
     private async void FilterChanged(object sender, RoutedEventArgs e)

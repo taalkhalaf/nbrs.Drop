@@ -40,15 +40,50 @@ public partial class QuickLookWindow : Window
 
         if (ImageExtensions.Contains(ext))
         {
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.UriSource = new Uri(_filePath, UriKind.Absolute);
-            bmp.EndInit();
-            bmp.Freeze();
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(_filePath, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
 
-            PreviewImage.Source = bmp;
-            FileMetaText.Text = $"صورة ({ext.TrimStart('.').ToUpperInvariant()}) • {bmp.PixelWidth} × {bmp.PixelHeight} px • {sizeStr}";
+                PreviewImage.Source = bmp;
+                FileMetaText.Text = $"صورة ({ext.TrimStart('.').ToUpperInvariant()}) • {bmp.PixelWidth} × {bmp.PixelHeight} px • {sizeStr}";
+            }
+            catch
+            {
+                // Fallback to Worker (OpenCV) for WebP or formats without a WIC codec
+                try
+                {
+                    LoadingPanel.Visibility = Visibility.Visible;
+                    _workerClient ??= new PdfWorkerClient();
+                    _workerClient.Start();
+                    var bmpBytes = await _workerClient.PreviewScanAsync(
+                        new Core.Ipc.ScanPageSpec(_filePath, new List<Core.Ipc.ScanPoint>(), "Original", 0),
+                        maxWidth: 1200);
+
+                    using var ms = new MemoryStream(bmpBytes);
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.StreamSource = ms;
+                    bmp.EndInit();
+                    bmp.Freeze();
+
+                    PreviewImage.Source = bmp;
+                    FileMetaText.Text = $"صورة ({ext.TrimStart('.').ToUpperInvariant()}) • {bmp.PixelWidth} × {bmp.PixelHeight} px • {sizeStr}";
+                }
+                catch (Exception ex)
+                {
+                    FileMetaText.Text = $"تعذر عرض الصورة: {ex.Message}";
+                }
+                finally
+                {
+                    LoadingPanel.Visibility = Visibility.Collapsed;
+                }
+            }
         }
         else if (ext == ".pdf")
         {

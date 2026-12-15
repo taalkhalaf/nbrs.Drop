@@ -55,9 +55,8 @@ public partial class DuplicateCleanWindow : FluentWindow
     {
         try
         {
-            await using var worker = new PdfWorkerClient();
-            worker.Start();
-            var (groups, emptyDirs) = await worker.ScanDuplicatesAsync(_folderPath);
+            var (groups, emptyDirs) = await WorkerHostService.ExecuteAsync(
+                worker => worker.ScanDuplicatesAsync(_folderPath));
             _emptyDirs = emptyDirs;
 
             foreach (var group in groups)
@@ -90,9 +89,8 @@ public partial class DuplicateCleanWindow : FluentWindow
             CleanButton.IsEnabled = false;
             StatusText.Text = "جارٍ نقل المكرر إلى سلة المحذوفات وحذف الفارغ...";
 
-            await using var worker = new PdfWorkerClient();
-            worker.Start();
-            var recycled = await worker.CleanDuplicatesAsync(filesToTrash, _emptyDirs);
+            var recycled = await WorkerHostService.ExecuteAsync(
+                worker => worker.CleanDuplicatesAsync(filesToTrash, _emptyDirs));
 
             StatusText.Text = $"تم نقل {recycled} ملفات لسلة المحذوفات وحذف {_emptyDirs.Count} مجلدات فارغة.";
             await Task.Delay(900);

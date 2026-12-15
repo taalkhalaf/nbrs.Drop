@@ -1,3 +1,4 @@
+using nbrs.Drop.Core.FileSystem;
 using nbrs.Drop.Core.Models;
 
 namespace nbrs.Drop.Core.Classification;
@@ -30,7 +31,7 @@ public static class FileContextClassifier
                     return new DroppedContext(DroppedItemKind.SinglePdf, paths, Path.GetFileName(path));
                 }
 
-                if (IsImageExtension(ext))
+                if (FileHelper.IsImageExtension(ext))
                 {
                     return new DroppedContext(DroppedItemKind.Images, paths, Path.GetFileName(path));
                 }
@@ -39,17 +40,10 @@ public static class FileContextClassifier
             return new DroppedContext(DroppedItemKind.Unknown, paths, Path.GetFileName(path));
         }
 
-        var allImages = paths.All(p => File.Exists(p) && IsImageExtension(Path.GetExtension(p)));
+        var allImages = paths.All(p => File.Exists(p) && FileHelper.IsImageExtension(Path.GetExtension(p)));
         return new DroppedContext(
             allImages ? DroppedItemKind.Images : DroppedItemKind.MultipleFiles,
             paths,
             $"{paths.Count} عناصر");
     }
-
-    private static bool IsImageExtension(string ext) =>
-        ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
-        ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) ||
-        ext.Equals(".png", StringComparison.OrdinalIgnoreCase) ||
-        ext.Equals(".webp", StringComparison.OrdinalIgnoreCase) ||
-        ext.Equals(".bmp", StringComparison.OrdinalIgnoreCase);
 }

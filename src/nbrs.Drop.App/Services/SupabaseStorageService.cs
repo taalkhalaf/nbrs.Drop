@@ -11,12 +11,19 @@ namespace nbrs.Drop.App.Services;
 /// </summary>
 public static class SupabaseStorageService
 {
-    private static readonly HttpClient Http = new()
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
-        Timeout = TimeSpan.FromMinutes(3)
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+    })
+    {
+        Timeout = TimeSpan.FromMinutes(5)
     };
 
-    public static async Task TestConnectionAsync(string projectUrl, string bucketName, string apiKey)
+    public static async Task TestConnectionAsync(
+        string projectUrl,
+        string bucketName,
+        string apiKey,
+        CancellationToken cancellationToken = default)
     {
         var baseUrl = projectUrl.Trim().TrimEnd('/');
         var bucket = bucketName.Trim();
@@ -30,15 +37,15 @@ public static class SupabaseStorageService
         AddAuthHeaders(request, apiKey.Trim());
         request.Content = new StringContent("{\"prefix\":\"\",\"limit\":1}", Encoding.UTF8, "application/json");
 
-        using var response = await Http.SendAsync(request);
+        using var response = await Http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException($"فشل الاتصال ({(int)response.StatusCode}): {body}");
         }
     }
 
-    public static async Task<UploadHistoryItem> UploadFileAsync(string localFilePath)
+    public static async Task<UploadHistoryItem> UploadFileAsync(string localFilePath, CancellationToken cancellationToken = default)
     {
         var supa = SettingsService.Current.Supabase;
         var apiKey = SettingsService.GetDecryptedApiKey();
@@ -56,8 +63,9 @@ public static class SupabaseStorageService
         var baseUrl = supa.ProjectUrl.TrimEnd('/');
         var bucket = supa.BucketName;
         var fileName = Path.GetFileName(localFilePath);
-        var safeFileName = $"{DateTime.Now:yyyyMMdd_HHmmss}_{fileName}";
-        var objectPath = $"uploads/{safeFileName}";
+        var ext = Path.GetExtension(fileName);
+        var safeExt = new string(ext.Where(c => char.IsAsciiLetterOrDigit(c) || c == '.').ToArray());
+        var objectPath = $"uploads/{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}{safeExt}";
         var escapedObjectPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
 
         var uploadUrl = $"{baseUrl}/storage/v1/object/{Uri.EscapeDataString(bucket)}/{escapedObjectPath}";
@@ -70,17 +78,17 @@ public static class SupabaseStorageService
         streamContent.Headers.ContentType = new MediaTypeHeaderValue(GetMimeType(Path.GetExtension(fileName)));
         uploadReq.Content = streamContent;
 
-        using var uploadResp = await Http.SendAsync(uploadReq);
+        using var uploadResp = await Http.SendAsync(uploadReq, cancellationToken);
         if (!uploadResp.IsSuccessStatusCode)
         {
-            var errBody = await uploadResp.Content.ReadAsStringAsync();
+            var errBody = await uploadResp.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException($"فشل الرفع ({(int)uploadResp.StatusCode}): {errBody}");
         }
 
         var (shareUrl, expiryLabel) = supa.DefaultLinkExpiry switch
         {
-            "24h" => (await CreateSignedUrlAsync(baseUrl, bucket, escapedObjectPath, apiKey, 86400), "صالح 24 ساعة"),
-            "7d" => (await CreateSignedUrlAsync(baseUrl, bucket, escapedObjectPath, apiKey, 604800), "صالح 7 أيام"),
+            "24h" => (await CreateSignedUrlAsync(baseUrl, bucket, escapedObjectPath, apiKey, 86400, cancellationToken), "صالح 24 ساعة"),
+            "7d" => (await CreateSignedUrlAsync(baseUrl, bucket, escapedObjectPath, apiKey, 604800, cancellationToken), "صالح 7 أيام"),
             _ => ($"{baseUrl}/storage/v1/object/public/{Uri.EscapeDataString(bucket)}/{escapedObjectPath}", "رابط عام دائم")
         };
 
@@ -97,7 +105,7 @@ public static class SupabaseStorageService
         return historyItem;
     }
 
-    public static async Task DeleteFileAsync(string objectPath)
+    public static async Task DeleteFileAsync(string objectPath, CancellationToken cancellationToken = default)
     {
         var supa = SettingsService.Current.Supabase;
         var apiKey = SettingsService.GetDecryptedApiKey();
@@ -114,10 +122,10 @@ public static class SupabaseStorageService
         var payload = JsonSerializer.Serialize(new { prefixes = new[] { objectPath } });
         req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
-        using var resp = await Http.SendAsync(req);
+        using var resp = await Http.SendAsync(req, cancellationToken);
         if (!resp.IsSuccessStatusCode)
         {
-            var errBody = await resp.Content.ReadAsStringAsync();
+            var errBody = await resp.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException($"فشل الحذف ({(int)resp.StatusCode}): {errBody}");
         }
     }
@@ -127,15 +135,16 @@ public static class SupabaseStorageService
         string bucket,
         string escapedObjectPath,
         string apiKey,
-        int expiresInSeconds)
+        int expiresInSeconds,
+        CancellationToken cancellationToken)
     {
         var signUrl = $"{baseUrl}/storage/v1/object/sign/{Uri.EscapeDataString(bucket)}/{escapedObjectPath}";
         using var req = new HttpRequestMessage(HttpMethod.Post, signUrl);
         AddAuthHeaders(req, apiKey);
         req.Content = new StringContent($"{{\"expiresIn\":{expiresInSeconds}}}", Encoding.UTF8, "application/json");
 
-        using var resp = await Http.SendAsync(req);
-        var body = await resp.Content.ReadAsStringAsync();
+        using var resp = await Http.SendAsync(req, cancellationToken);
+        var body = await resp.Content.ReadAsStringAsync(cancellationToken);
         if (!resp.IsSuccessStatusCode)
         {
             throw new InvalidOperationException($"فشل إنشاء الرابط المؤقت ({(int)resp.StatusCode}): {body}");

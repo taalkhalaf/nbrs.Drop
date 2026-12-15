@@ -182,29 +182,37 @@ public static class ImageToolsEngine
             ? ResolveUniquePath(firstDir, baseName, ".pdf")
             : outputPdfPath;
 
-        using var doc = SKDocument.CreatePdf(targetPath);
-        foreach (var path in inputPaths)
+        try
         {
-            if (!File.Exists(path))
+            using var doc = SKDocument.CreatePdf(targetPath);
+            foreach (var path in inputPaths)
             {
-                throw new FileNotFoundException("الصورة غير موجودة.", path);
+                if (!File.Exists(path))
+                {
+                    throw new FileNotFoundException("الصورة غير موجودة.", path);
+                }
+
+                using var skBitmap = DecodeOrientedBitmap(path);
+                const float pageW = 595f;
+                var pageH = pageW * ((float)skBitmap.Height / skBitmap.Width);
+
+                using var canvas = doc.BeginPage(pageW, pageH);
+                using var skImage = SKImage.FromBitmap(skBitmap);
+                canvas.DrawImage(
+                    skImage,
+                    new SKRect(0, 0, pageW, pageH),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                doc.EndPage();
             }
 
-            using var skBitmap = DecodeOrientedBitmap(path);
-            const float pageW = 595f;
-            var pageH = pageW * ((float)skBitmap.Height / skBitmap.Width);
-
-            using var canvas = doc.BeginPage(pageW, pageH);
-            using var skImage = SKImage.FromBitmap(skBitmap);
-            canvas.DrawImage(
-                skImage,
-                new SKRect(0, 0, pageW, pageH),
-                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
-            doc.EndPage();
+            doc.Close();
+            return targetPath;
         }
-
-        doc.Close();
-        return targetPath;
+        catch
+        {
+            try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
+            throw;
+        }
     }
 
     private static SKBitmap DecodeOrientedBitmap(string path)
@@ -213,15 +221,70 @@ public static class ImageToolsEngine
             ?? throw new InvalidOperationException($"تعذر قراءة الصورة: {Path.GetFileName(path)}");
 
         var info = codec.Info;
-        var bitmap = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        var result = codec.GetPixels(bitmap.Info, bitmap.GetPixels());
+        var raw = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var result = codec.GetPixels(raw.Info, raw.GetPixels());
         if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
         {
-            bitmap.Dispose();
+            raw.Dispose();
             throw new InvalidOperationException($"تعذر فك ترميز الصورة: {Path.GetFileName(path)}");
         }
 
-        return bitmap;
+        var origin = codec.EncodedOrigin;
+        if (origin == SKEncodedOrigin.TopLeft || origin == SKEncodedOrigin.Default)
+        {
+            return raw;
+        }
+
+        try
+        {
+            var rotated90 = origin is SKEncodedOrigin.RightTop or SKEncodedOrigin.LeftBottom
+                or SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightBottom;
+
+            var targetW = rotated90 ? raw.Height : raw.Width;
+            var targetH = rotated90 ? raw.Width : raw.Height;
+
+            var oriented = new SKBitmap(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var canvas = new SKCanvas(oriented);
+            using var image = SKImage.FromBitmap(raw);
+
+            switch (origin)
+            {
+                case SKEncodedOrigin.TopRight:
+                    canvas.Scale(-1, 1, targetW / 2f, targetH / 2f);
+                    break;
+                case SKEncodedOrigin.BottomRight:
+                    canvas.RotateDegrees(180, targetW / 2f, targetH / 2f);
+                    break;
+                case SKEncodedOrigin.BottomLeft:
+                    canvas.Scale(1, -1, targetW / 2f, targetH / 2f);
+                    break;
+                case SKEncodedOrigin.LeftTop:
+                    canvas.Translate(0, targetH);
+                    canvas.Scale(1, -1);
+                    canvas.RotateDegrees(90);
+                    break;
+                case SKEncodedOrigin.RightTop:
+                    canvas.Translate(targetW, 0);
+                    canvas.RotateDegrees(90);
+                    break;
+                case SKEncodedOrigin.RightBottom:
+                    canvas.Translate(targetW, 0);
+                    canvas.Scale(-1, 1);
+                    canvas.RotateDegrees(90);
+                    break;
+                case SKEncodedOrigin.LeftBottom:
+                    canvas.Translate(0, targetH);
+                    canvas.RotateDegrees(270);
+                    break;
+            }
+
+            canvas.DrawImage(image, new SKPoint(0, 0), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+            return oriented;
+        }
+        finally
+        {
+            raw.Dispose();
+        }
     }
 
     private static void SaveBitmap(SKBitmap bitmap, string outPath, SKEncodedImageFormat format, int quality)

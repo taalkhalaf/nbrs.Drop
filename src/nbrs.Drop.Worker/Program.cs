@@ -50,8 +50,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                 break;
 
             case "render_thumbnail":
-                var bmpBytes = thumbnailEngine.RenderPageThumbnailBmp(request.PageIndex, request.MaxWidth);
-                var base64 = Convert.ToBase64String(bmpBytes);
+                var thumbBytes = thumbnailEngine.RenderPageThumbnailJpeg(request.PageIndex, request.MaxWidth);
+                var base64 = Convert.ToBase64String(thumbBytes);
                 response = WorkerResponse.Ok(
                     request.Id,
                     pageIndex: request.PageIndex,
@@ -254,8 +254,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                     break;
                 }
 
-                var previewBmp = DocumentScanEngine.PreviewScanBmp(request.ScanPage, request.MaxWidth);
-                response = WorkerResponse.Ok(request.Id, imageBase64: Convert.ToBase64String(previewBmp));
+                var previewJpg = DocumentScanEngine.PreviewScanJpeg(request.ScanPage, request.MaxWidth);
+                response = WorkerResponse.Ok(request.Id, imageBase64: Convert.ToBase64String(previewJpg));
                 break;
 
             case "export_scan_pdf":
@@ -355,6 +355,9 @@ while (await Console.In.ReadLineAsync() is { } line)
         break;
     }
 }
+
+thumbnailEngine.Dispose();
+PdfThumbnailEngine.DestroyLibrary();
 
 static string? ApplyPostActionAutoZip(WorkerRequest request, IReadOnlyList<string> outputFiles, string? createdSubDir = null)
 {

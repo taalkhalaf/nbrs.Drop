@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using nbrs.Drop.Core.Ipc;
 
 namespace nbrs.Drop.App.Services;
 
@@ -48,6 +49,20 @@ public sealed class HoldShelfService
         if (oldIndex >= 0 && oldIndex < Items.Count && newIndex >= 0 && newIndex < Items.Count && oldIndex != newIndex)
         {
             Items.Move(oldIndex, newIndex);
+        }
+    }
+
+    public void UpdatePaths(IReadOnlyList<FileMoveRecord> moves)
+    {
+        foreach (var move in moves)
+        {
+            for (var i = 0; i < Items.Count; i++)
+            {
+                if (string.Equals(Items[i], move.SourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    Items[i] = move.TargetPath;
+                }
+            }
         }
     }
 

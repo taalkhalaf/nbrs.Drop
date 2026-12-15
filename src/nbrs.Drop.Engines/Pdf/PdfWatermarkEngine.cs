@@ -38,7 +38,9 @@ public static class PdfWatermarkEngine
             : outputFilePath;
 
         var pageSizes = ReadPageSizesInPoints(inputPdfPath);
-        var tempOverlayPdf = Path.Combine(Path.GetTempPath(), $"nbrs_overlay_{Guid.NewGuid():N}.pdf");
+        var tempDir = Path.Combine(Path.GetTempPath(), "nbrs.Drop");
+        Directory.CreateDirectory(tempDir);
+        var tempOverlayPdf = Path.Combine(tempDir, $"nbrs_overlay_{Guid.NewGuid():N}.pdf");
 
         try
         {
@@ -75,44 +77,37 @@ public static class PdfWatermarkEngine
 
     private static List<(float Width, float Height)> ReadPageSizesInPoints(string pdfPath)
     {
-        fpdfview.FPDF_InitLibrary();
+        PdfThumbnailEngine.EnsureLibraryInitialized();
+        var doc = fpdfview.FPDF_LoadDocument(pdfPath, null);
+        if (doc is null || doc.__Instance == nint.Zero)
+        {
+            throw new InvalidOperationException("تعذر قراءة أبعاد صفحات الـ PDF.");
+        }
+
         try
         {
-            var doc = fpdfview.FPDF_LoadDocument(pdfPath, null);
-            if (doc is null || doc.__Instance == nint.Zero)
+            var count = fpdfview.FPDF_GetPageCount(doc);
+            var sizes = new List<(float, float)>(count);
+            for (var i = 0; i < count; i++)
             {
-                throw new InvalidOperationException("تعذر قراءة أبعاد صفحات الـ PDF.");
-            }
-
-            try
-            {
-                var count = fpdfview.FPDF_GetPageCount(doc);
-                var sizes = new List<(float, float)>(count);
-                for (var i = 0; i < count; i++)
+                var page = fpdfview.FPDF_LoadPage(doc, i);
+                if (page is not null && page.__Instance != nint.Zero)
                 {
-                    var page = fpdfview.FPDF_LoadPage(doc, i);
-                    if (page is not null && page.__Instance != nint.Zero)
-                    {
-                        var w = fpdfview.FPDF_GetPageWidthF(page);
-                        var h = fpdfview.FPDF_GetPageHeightF(page);
-                        fpdfview.FPDF_ClosePage(page);
-                        sizes.Add((w > 0 ? w : 595f, h > 0 ? h : 842f));
-                    }
-                    else
-                    {
-                        sizes.Add((595f, 842f));
-                    }
+                    var w = fpdfview.FPDF_GetPageWidthF(page);
+                    var h = fpdfview.FPDF_GetPageHeightF(page);
+                    fpdfview.FPDF_ClosePage(page);
+                    sizes.Add((w > 0 ? w : 595f, h > 0 ? h : 842f));
                 }
-                return sizes;
+                else
+                {
+                    sizes.Add((595f, 842f));
+                }
             }
-            finally
-            {
-                fpdfview.FPDF_CloseDocument(doc);
-            }
+            return sizes;
         }
         finally
         {
-            fpdfview.FPDF_DestroyLibrary();
+            fpdfview.FPDF_CloseDocument(doc);
         }
     }
 
@@ -121,8 +116,8 @@ public static class PdfWatermarkEngine
         IReadOnlyList<(float Width, float Height)> pageSizes,
         WatermarkOptions options)
     {
-        using var typeface = SKFontManager.Default.MatchCharacter('أ')
-            ?? SKTypeface.Default;
+        using var matchedTypeface = SKFontManager.Default.MatchCharacter('أ');
+        var typeface = matchedTypeface ?? SKTypeface.Default;
         using var shaper = new SKShaper(typeface);
 
         var alpha = (byte)Math.Clamp((int)Math.Round(options.Opacity * 255f), 15, 230);

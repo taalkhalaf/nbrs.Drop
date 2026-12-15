@@ -145,7 +145,7 @@ public partial class FloatingIconWindow : Window
     private void SnapToEdgeImmediate(bool dockRight)
     {
         _isDockedRight = dockRight;
-        var workArea = SystemParameters.WorkArea;
+        var workArea = Win32Helper.GetMonitorWorkAreaForDipPoint(new Point(Left + (Width / 2), Top + (Height / 2)), this);
         Left = dockRight
             ? workArea.Right - Width + EdgeInset
             : workArea.Left - EdgeInset;
@@ -154,9 +154,9 @@ public partial class FloatingIconWindow : Window
 
     private void AnimateSnapToNearestEdge()
     {
-        var workArea = SystemParameters.WorkArea;
-        var centerX = Left + (Width / 2);
-        _isDockedRight = centerX >= workArea.Left + (workArea.Width / 2);
+        var center = new Point(Left + (Width / 2), Top + (Height / 2));
+        var workArea = Win32Helper.GetMonitorWorkAreaForDipPoint(center, this);
+        _isDockedRight = center.X >= workArea.Left + (workArea.Width / 2);
 
         var targetLeft = _isDockedRight
             ? workArea.Right - Width + EdgeInset
@@ -217,7 +217,7 @@ public partial class FloatingIconWindow : Window
     {
         _isDraggingWindow = true;
         _hasMovedDuringDrag = false;
-        _dragStartScreen = PointToScreen(e.GetPosition(this));
+        _dragStartScreen = Win32Helper.GetCursorDipPosition(this);
         _windowStartPosition = new Point(Left, Top);
         Mouse.Capture((IInputElement)sender);
     }
@@ -229,9 +229,9 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        var currentScreen = PointToScreen(e.GetPosition(this));
-        var deltaX = currentScreen.X - _dragStartScreen.X;
-        var deltaY = currentScreen.Y - _dragStartScreen.Y;
+        var currentDip = Win32Helper.GetCursorDipPosition(this);
+        var deltaX = currentDip.X - _dragStartScreen.X;
+        var deltaY = currentDip.Y - _dragStartScreen.Y;
 
         if (Math.Abs(deltaX) <= 5 && Math.Abs(deltaY) <= 5)
         {
@@ -253,14 +253,10 @@ public partial class FloatingIconWindow : Window
         _hasMovedDuringDrag = true;
         _activeMenu?.SafeClose();
 
-        var source = PresentationSource.FromVisual(this);
-        var dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
-        var dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
-
         BeginAnimation(LeftProperty, null);
         BeginAnimation(TopProperty, null);
-        Left = _windowStartPosition.X + (deltaX * dpiX);
-        Top = _windowStartPosition.Y + (deltaY * dpiY);
+        Left = _windowStartPosition.X + deltaX;
+        Top = _windowStartPosition.Y + deltaY;
     }
 
     private void Icon_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -281,7 +277,7 @@ public partial class FloatingIconWindow : Window
         {
             var context = _holdShelf.HasItems
                 ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
-                : DroppedContext.CreateMockPdf();
+                : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
             ToggleContextMenu(context, activate: true);
         }
     }
@@ -320,7 +316,7 @@ public partial class FloatingIconWindow : Window
             return FileContextClassifier.Classify(files);
         }
 
-        return DroppedContext.CreateMockPdf();
+        return new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
     }
 
     private void ToggleContextMenu(DroppedContext context, bool activate)
@@ -383,6 +379,10 @@ public partial class FloatingIconWindow : Window
     {
         if (_activeSplitWindow is { IsVisible: true })
         {
+            if (context.FilePaths.Count > 0 && File.Exists(context.FilePaths[0]))
+            {
+                _ = _activeSplitWindow.LoadPdfAsync(context.FilePaths[0]);
+            }
             _activeSplitWindow.Activate();
             return;
         }
@@ -415,11 +415,12 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        _activeRenameWindow = new BatchRenameWindow(files, _undoService, msg =>
+        _activeRenameWindow = new BatchRenameWindow(files, _undoService, (msg, moves) =>
         {
+            _holdShelf.UpdatePaths(moves);
             var context = _holdShelf.HasItems
                 ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
-                : DroppedContext.CreateMockPdf();
+                : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
             ShowContextMenu(context, activate: true);
             _activeMenu?.ShowUndoNotice(msg);
         });
@@ -502,7 +503,11 @@ public partial class FloatingIconWindow : Window
     {
         _activeQuickLookWindow?.Close();
         _activeQuickLookWindow = new QuickLookWindow(filePath);
-        _activeQuickLookWindow.Closed += (_, _) => _activeQuickLookWindow = null;
+        _activeQuickLookWindow.Closed += (_, _) =>
+        {
+            _activeQuickLookWindow = null;
+            _activeMenu?.EndChildPreview();
+        };
         _activeQuickLookWindow.Show();
         _activeQuickLookWindow.Activate();
     }
@@ -560,12 +565,18 @@ public partial class FloatingIconWindow : Window
     {
         var context = _holdShelf.HasItems
             ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
-            : DroppedContext.CreateMockPdf();
+            : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
         ShowContextMenu(context, activate: true);
     }
 
     private void OpenSplitPreview_Click(object sender, RoutedEventArgs e) =>
-        OpenPdfSplitWindow(DroppedContext.CreateMockPdf());
+        OpenPdfSplitWindow(new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "اختر ملف PDF"));
+
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        _readyTimer.Stop();
+        TrayIcon.Dispose();
+    }
 
     private void ToggleEdge_Click(object sender, RoutedEventArgs e)
     {

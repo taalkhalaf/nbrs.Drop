@@ -155,15 +155,22 @@ public partial class SettingsWindow : FluentWindow
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
-        var expiry = (ExpiryCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Public";
-        SettingsService.SaveSupabaseSettings(
-            ProjectUrlBox.Text,
-            BucketNameBox.Text,
-            ApiKeyBox.Password,
-            expiry);
+        try
+        {
+            var expiry = (ExpiryCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Public";
+            SettingsService.SaveSupabaseSettings(
+                ProjectUrlBox.Text,
+                BucketNameBox.Text,
+                ApiKeyBox.Password,
+                expiry);
 
-        ApiKeyBox.Password = string.Empty;
-        SettingsStatusText.Text = "تم حفظ الإعدادات وتشفير مفتاح الـ API محلياً بنجاح.";
+            ApiKeyBox.Password = string.Empty;
+            SettingsStatusText.Text = "تم حفظ الإعدادات وتشفير مفتاح الـ API محلياً بنجاح.";
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = ex.Message;
+        }
     }
 
     private void CopyHistoryUrl_Click(object sender, RoutedEventArgs e)

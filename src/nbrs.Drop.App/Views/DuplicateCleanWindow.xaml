@@ -78,6 +78,7 @@
                                        FontWeight="SemiBold"
                                        Foreground="#F9FAFB" />
                             <TextBlock Text="{Binding RelativePath}"
+                                       FlowDirection="LeftToRight"
                                        FontSize="11"
                                        Foreground="{StaticResource MutedTextBrush}"
                                        TextTrimming="CharacterEllipsis" />

@@ -11,7 +11,7 @@ namespace nbrs.Drop.Engines.Imaging;
 /// </summary>
 public static class DocumentScanEngine
 {
-    public static byte[] PreviewScanBmp(ScanPageSpec spec, int maxPreviewWidth = 900)
+    public static byte[] PreviewScanJpeg(ScanPageSpec spec, int maxPreviewWidth = 900, int quality = 85)
     {
         using var processed = ProcessPageMat(spec);
         if (processed.Width > maxPreviewWidth)
@@ -21,8 +21,8 @@ public static class DocumentScanEngine
             Cv2.Resize(processed, processed, new Size(maxPreviewWidth, newH), 0, 0, InterpolationFlags.Area);
         }
 
-        Cv2.ImEncode(".bmp", processed, out var bmpBytes);
-        return bmpBytes;
+        Cv2.ImEncode(".jpg", processed, out var jpgBytes, new ImageEncodingParam(ImwriteFlags.JpegQuality, quality));
+        return jpgBytes;
     }
 
     public static string ExportToA4Pdf(IReadOnlyList<ScanPageSpec> pages, string? outputPdfPath = null, string? customOutputDirectory = null)
@@ -47,34 +47,42 @@ public static class DocumentScanEngine
         const float a4Height = 842f;
         const float margin = 16f;
 
-        using var doc = SKDocument.CreatePdf(targetPath);
-        foreach (var spec in pages)
+        try
         {
-            using var mat = ProcessPageMat(spec);
-            Cv2.ImEncode(".png", mat, out var pngBytes);
-            using var bitmap = SKBitmap.Decode(pngBytes)
-                ?? throw new InvalidOperationException("تعذر ترميز الصفحة الممسوحة.");
+            using var doc = SKDocument.CreatePdf(targetPath);
+            foreach (var spec in pages)
+            {
+                using var mat = ProcessPageMat(spec);
+                Cv2.ImEncode(".png", mat, out var pngBytes);
+                using var bitmap = SKBitmap.Decode(pngBytes)
+                    ?? throw new InvalidOperationException("تعذر ترميز الصفحة الممسوحة.");
 
-            var availW = a4Width - (margin * 2);
-            var availH = a4Height - (margin * 2);
-            var scale = Math.Min(availW / bitmap.Width, availH / bitmap.Height);
-            var drawW = bitmap.Width * scale;
-            var drawH = bitmap.Height * scale;
-            var x = (a4Width - drawW) / 2f;
-            var y = (a4Height - drawH) / 2f;
+                var availW = a4Width - (margin * 2);
+                var availH = a4Height - (margin * 2);
+                var scale = Math.Min(availW / bitmap.Width, availH / bitmap.Height);
+                var drawW = bitmap.Width * scale;
+                var drawH = bitmap.Height * scale;
+                var x = (a4Width - drawW) / 2f;
+                var y = (a4Height - drawH) / 2f;
 
-            using var canvas = doc.BeginPage(a4Width, a4Height);
-            canvas.Clear(SKColors.White);
-            using var skImage = SKImage.FromBitmap(bitmap);
-            canvas.DrawImage(
-                skImage,
-                new SKRect(x, y, x + drawW, y + drawH),
-                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
-            doc.EndPage();
+                using var canvas = doc.BeginPage(a4Width, a4Height);
+                canvas.Clear(SKColors.White);
+                using var skImage = SKImage.FromBitmap(bitmap);
+                canvas.DrawImage(
+                    skImage,
+                    new SKRect(x, y, x + drawW, y + drawH),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+                doc.EndPage();
+            }
+
+            doc.Close();
+            return targetPath;
         }
-
-        doc.Close();
-        return targetPath;
+        catch
+        {
+            try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
+            throw;
+        }
     }
 
     private static Mat ProcessPageMat(ScanPageSpec spec)
@@ -84,7 +92,7 @@ public static class DocumentScanEngine
             throw new FileNotFoundException("الصورة غير موجودة.", spec.ImagePath);
         }
 
-        using var raw = Cv2.ImRead(spec.ImagePath, ImreadModes.Color);
+        using var raw = Cv2.ImDecode(File.ReadAllBytes(spec.ImagePath), ImreadModes.Color);
         if (raw.Empty())
         {
             throw new InvalidOperationException("تعذر قراءة الصورة.");
@@ -184,35 +192,38 @@ public static class DocumentScanEngine
         {
             // Shadow removal & paper whitening per channel
             var channels = Cv2.Split(src);
-            var normalizedChannels = new Mat[channels.Length];
-            using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(15, 15));
-
-            for (var i = 0; i < channels.Length; i++)
+            var normalizedChannels = new Mat?[channels.Length];
+            try
             {
-                using var dilated = new Mat();
-                using var bg = new Mat();
-                using var diff = new Mat();
-                Cv2.Dilate(channels[i], dilated, kernel);
-                Cv2.MedianBlur(dilated, bg, 21);
-                Cv2.Absdiff(channels[i], bg, diff);
-                Cv2.BitwiseNot(diff, diff);
+                using var kernel = Cv2.GetStructuringElement(MorphShapes.Rect, new Size(15, 15));
 
-                var norm = new Mat();
-                Cv2.Normalize(diff, norm, 0, 255, NormTypes.MinMax);
-                normalizedChannels[i] = norm;
-                channels[i].Dispose();
+                for (var i = 0; i < channels.Length; i++)
+                {
+                    using var dilated = new Mat();
+                    using var bg = new Mat();
+                    using var diff = new Mat();
+                    Cv2.Dilate(channels[i], dilated, kernel);
+                    Cv2.MedianBlur(dilated, bg, 21);
+                    Cv2.Absdiff(channels[i], bg, diff);
+                    Cv2.BitwiseNot(diff, diff);
+
+                    var norm = new Mat();
+                    Cv2.Normalize(diff, norm, 0, 255, NormTypes.MinMax);
+                    normalizedChannels[i] = norm;
+                }
+
+                var merged = new Mat();
+                Cv2.Merge(normalizedChannels!, merged);
+
+                // Slight contrast & brightness boost
+                merged.ConvertTo(merged, -1, 1.15, -18);
+                return merged;
             }
-
-            var merged = new Mat();
-            Cv2.Merge(normalizedChannels, merged);
-            foreach (var ch in normalizedChannels)
+            finally
             {
-                ch.Dispose();
+                foreach (var ch in channels) ch?.Dispose();
+                foreach (var nch in normalizedChannels) nch?.Dispose();
             }
-
-            // Slight contrast & brightness boost
-            merged.ConvertTo(merged, -1, 1.15, -18);
-            return merged;
         }
 
         var original = new Mat();

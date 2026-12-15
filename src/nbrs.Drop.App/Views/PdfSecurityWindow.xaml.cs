@@ -34,9 +34,8 @@ public partial class PdfSecurityWindow : FluentWindow
             ApplyButton.IsEnabled = false;
             StatusText.Text = "جارٍ التنفيذ عبر QPDF...";
 
-            await using var worker = new PdfWorkerClient();
-            worker.Start();
-            var outputPath = await worker.SecurityPdfAsync(_pdfPath, action, password);
+            var outputPath = await WorkerHostService.ExecuteAsync(
+                worker => worker.SecurityPdfAsync(_pdfPath, action, password));
 
             _onCompleted(outputPath);
             Close();

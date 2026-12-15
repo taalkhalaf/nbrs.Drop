@@ -13,6 +13,11 @@ namespace nbrs.Drop.Engines.FileSystem;
 public static class FolderToolsEngine
 {
     private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp" };
+    private static readonly EnumerationOptions SafeRecurseOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = true
+    };
 
     public static string ZipFolder(string folderPath, string? password = null, string? outputZipPath = null, string? customOutputDirectory = null)
     {
@@ -29,35 +34,60 @@ public static class FolderToolsEngine
         var trimmed = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var parentDir = OutputDirectoryHelper.Resolve(trimmed, customOutputDirectory);
         var folderName = Path.GetFileName(trimmed);
+        if (string.IsNullOrWhiteSpace(folderName))
+        {
+            folderName = "archive";
+        }
         var targetZip = string.IsNullOrWhiteSpace(outputZipPath)
             ? ResolveUniqueFilePath(parentDir, folderName, ".zip")
             : outputZipPath;
 
-        using var fs = File.Create(targetZip);
-        using var zipStream = new ZipOutputStream(fs);
-        zipStream.SetLevel(6);
-        zipStream.Password = password;
-
-        foreach (var file in Directory.EnumerateFiles(trimmed, "*", SearchOption.AllDirectories))
+        var entryCount = 0;
+        try
         {
-            var relPath = Path.GetRelativePath(trimmed, file).Replace('\\', '/');
-            var info = new FileInfo(file);
-            var entry = new ZipEntry(relPath)
+            using var fs = File.Create(targetZip);
+            using var zipStream = new ZipOutputStream(fs);
+            zipStream.SetLevel(6);
+            zipStream.Password = password;
+
+            foreach (var file in Directory.EnumerateFiles(trimmed, "*", SafeRecurseOptions))
             {
-                DateTime = info.LastWriteTime,
-                Size = info.Length,
-                AESKeySize = 256
-            };
-            zipStream.PutNextEntry(entry);
+                if (string.Equals(file, targetZip, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
-            using var input = File.OpenRead(file);
-            input.CopyTo(zipStream);
-            zipStream.CloseEntry();
+                var relPath = Path.GetRelativePath(trimmed, file).Replace('\\', '/');
+                var info = new FileInfo(file);
+                var entry = new ZipEntry(relPath)
+                {
+                    DateTime = info.LastWriteTime,
+                    Size = info.Length,
+                    AESKeySize = 256
+                };
+                zipStream.PutNextEntry(entry);
+
+                using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                input.CopyTo(zipStream);
+                zipStream.CloseEntry();
+                entryCount++;
+            }
+
+            zipStream.IsStreamOwner = true;
+            zipStream.Close();
+
+            if (entryCount == 0)
+            {
+                throw new InvalidOperationException("المجلد فارغ ولا يحتوي على ملفات للضغط.");
+            }
+
+            return targetZip;
         }
-
-        zipStream.IsStreamOwner = true;
-        zipStream.Close();
-        return targetZip;
+        catch
+        {
+            try { if (File.Exists(targetZip)) File.Delete(targetZip); } catch { }
+            throw;
+        }
     }
 
     public static List<FileMoveRecord> SortFolder(string folderPath, string mode)
@@ -90,8 +120,19 @@ public static class FolderToolsEngine
             var ext = Path.GetExtension(file);
             var targetPath = ResolveUniqueFilePath(targetDir, baseName, ext);
 
-            File.Move(file, targetPath);
-            moves.Add(new FileMoveRecord(file, targetPath));
+            try
+            {
+                File.Move(file, targetPath);
+                moves.Add(new FileMoveRecord(file, targetPath));
+            }
+            catch (IOException)
+            {
+                // Skip locked files without aborting remaining moves
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Skip inaccessible files
+            }
         }
 
         return moves;
@@ -134,7 +175,9 @@ public static class FolderToolsEngine
                 }
                 else
                 {
-                    var tempPdf = Path.Combine(Path.GetTempPath(), $"nbrs_fimg_{Guid.NewGuid():N}.pdf");
+                    var tempDir = Path.Combine(Path.GetTempPath(), "nbrs.Drop");
+                    Directory.CreateDirectory(tempDir);
+                    var tempPdf = Path.Combine(tempDir, $"nbrs_fimg_{Guid.NewGuid():N}.pdf");
                     ImageToolsEngine.ImagesToPdf(new[] { file }, tempPdf);
                     tempPdfs.Add(tempPdf);
                     pdfsToMerge.Add(tempPdf);
@@ -172,7 +215,7 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var nestedFiles = Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories)
+        var nestedFiles = Directory.EnumerateFiles(folderPath, "*", SafeRecurseOptions)
             .Where(f => !string.Equals(Path.GetDirectoryName(f), folderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
             .ToList();
 
@@ -182,8 +225,19 @@ public static class FolderToolsEngine
             var baseName = Path.GetFileNameWithoutExtension(file);
             var ext = Path.GetExtension(file);
             var targetPath = ResolveUniqueFilePath(folderPath, baseName, ext);
-            File.Move(file, targetPath);
-            moves.Add(new FileMoveRecord(file, targetPath));
+            try
+            {
+                File.Move(file, targetPath);
+                moves.Add(new FileMoveRecord(file, targetPath));
+            }
+            catch (IOException)
+            {
+                // Skip locked files
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Skip inaccessible files
+            }
         }
 
         DeleteEmptySubdirectories(folderPath);
@@ -197,16 +251,26 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var sizeGroups = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories)
+        var sizeGroups = Directory.EnumerateFiles(folderPath, "*", SafeRecurseOptions)
             .Select(f => new FileInfo(f))
+            .Where(fi => fi.Length > 0)
             .GroupBy(fi => fi.Length)
             .Where(g => g.Count() >= 2);
 
         var duplicateGroups = new List<DuplicateGroupInfo>();
         foreach (var sizeGroup in sizeGroups)
         {
-            var hashGroups = sizeGroup
-                .Select(fi => (fi.FullName, Hash: ComputeSha256(fi.FullName)))
+            var hashed = new List<(string FullName, string Hash)>();
+            foreach (var fi in sizeGroup)
+            {
+                var hash = TryComputeSha256(fi.FullName);
+                if (hash is not null)
+                {
+                    hashed.Add((fi.FullName, hash));
+                }
+            }
+
+            var hashGroups = hashed
                 .GroupBy(x => x.Hash)
                 .Where(g => g.Count() >= 2);
 
@@ -219,7 +283,7 @@ public static class FolderToolsEngine
             }
         }
 
-        var emptyDirs = Directory.EnumerateDirectories(folderPath, "*", SearchOption.AllDirectories)
+        var emptyDirs = Directory.EnumerateDirectories(folderPath, "*", SafeRecurseOptions)
             .Where(d => !Directory.EnumerateFileSystemEntries(d).Any())
             .OrderByDescending(d => d.Length)
             .ToList();
@@ -251,16 +315,23 @@ public static class FolderToolsEngine
         return recycledCount;
     }
 
-    private static string ComputeSha256(string filePath)
+    private static string? TryComputeSha256(string filePath)
     {
-        using var stream = File.OpenRead(filePath);
-        var hash = SHA256.HashData(stream);
-        return Convert.ToHexString(hash);
+        try
+        {
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var hash = SHA256.HashData(stream);
+            return Convert.ToHexString(hash);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static void DeleteEmptySubdirectories(string rootPath)
     {
-        foreach (var dir in Directory.GetDirectories(rootPath, "*", SearchOption.AllDirectories)
+        foreach (var dir in Directory.EnumerateDirectories(rootPath, "*", SafeRecurseOptions)
                      .OrderByDescending(d => d.Length))
         {
             if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())

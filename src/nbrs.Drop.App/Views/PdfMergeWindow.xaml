@@ -70,6 +70,7 @@
                                        Foreground="#F9FAFB"
                                        TextTrimming="CharacterEllipsis" />
                             <TextBlock Text="{Binding FullPath}"
+                                       FlowDirection="LeftToRight"
                                        FontSize="10.5"
                                        Foreground="{StaticResource MutedTextBrush}"
                                        TextTrimming="CharacterEllipsis" />

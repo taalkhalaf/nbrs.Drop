@@ -34,6 +34,10 @@ public partial class ContextMenuWindow : Window
     private string? _lastExportFolder;
     private string? _lastShareUrl;
     private bool _isClosing;
+    private bool _isBusy;
+    private bool _isChildPreviewOpen;
+    private Rect _lastIconBounds;
+    private bool _lastIsDockedRight;
     private Point _shelfDragStart;
     private ShelfDisplayItem? _shelfDraggedItem;
 
@@ -119,8 +123,19 @@ public partial class ContextMenuWindow : Window
             ReadyOutputBanner.Visibility = Visibility.Collapsed;
         }
 
-        // Switch between Single PDF, Folder, Images, and Multi-File menus
-        if (context.Kind == DroppedItemKind.Folder)
+        // Switch between Empty, Single PDF, Folder, Images, and Multi-File menus
+        if (context.FilePaths.Count == 0)
+        {
+            KindBadgeText.Text = "Drop";
+            SubtitleText.Text = "اسحب ملفاً أو مجلداً للأيقونة أو الصق صورة بـ Ctrl+V";
+            SinglePdfPanel.Visibility = Visibility.Collapsed;
+            ImagesPanel.Visibility = Visibility.Collapsed;
+            MultiFilePanel.Visibility = Visibility.Collapsed;
+            FolderPanel.Visibility = Visibility.Collapsed;
+            AutoZipToggle.Visibility = Visibility.Collapsed;
+            PreviewNoticeBorder.Visibility = Visibility.Collapsed;
+        }
+        else if (context.Kind == DroppedItemKind.Folder)
         {
             KindBadgeText.Text = "مجلد";
             SubtitleText.Text = "أدوات إدارة وتنظيف المجلد";
@@ -128,13 +143,12 @@ public partial class ContextMenuWindow : Window
             ImagesPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = Visibility.Collapsed;
             FolderPanel.Visibility = Visibility.Visible;
+            AutoZipToggle.Visibility = Visibility.Visible;
+            MergeFolderPdfButton.Visibility = Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Collapsed;
 
             var folderPath = context.FilePaths.FirstOrDefault() ?? string.Empty;
-            var hasPdfOrImages = Directory.Exists(folderPath) &&
-                Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
-                    .Any(f => IsPdfOrImageFile(Path.GetExtension(f)));
-            MergeFolderPdfButton.Visibility = hasPdfOrImages ? Visibility.Visible : Visibility.Collapsed;
+            _ = CheckFolderMediaAsync(folderPath);
         }
         else if (context.Kind == DroppedItemKind.Images)
         {
@@ -146,6 +160,7 @@ public partial class ContextMenuWindow : Window
             MultiFilePanel.Visibility = Visibility.Collapsed;
             FolderPanel.Visibility = Visibility.Collapsed;
             ImagesPanel.Visibility = Visibility.Visible;
+            AutoZipToggle.Visibility = Visibility.Visible;
             PreviewNoticeBorder.Visibility = Visibility.Collapsed;
         }
         else if (context.FilePaths.Count > 1)
@@ -156,6 +171,7 @@ public partial class ContextMenuWindow : Window
             ImagesPanel.Visibility = Visibility.Collapsed;
             FolderPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = Visibility.Visible;
+            AutoZipToggle.Visibility = Visibility.Visible;
 
             var canMerge = context.AllPdfs;
             InstantMergeButton.Visibility = canMerge ? Visibility.Visible : Visibility.Collapsed;
@@ -173,6 +189,7 @@ public partial class ContextMenuWindow : Window
             ImagesPanel.Visibility = Visibility.Collapsed;
             FolderPanel.Visibility = Visibility.Collapsed;
             MultiFilePanel.Visibility = context.Kind == DroppedItemKind.SinglePdf ? Visibility.Collapsed : Visibility.Visible;
+            AutoZipToggle.Visibility = Visibility.Visible;
             InstantMergeButton.Visibility = Visibility.Collapsed;
             ReorderMergeButton.Visibility = Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Collapsed;
@@ -206,9 +223,13 @@ public partial class ContextMenuWindow : Window
 
     public void PositionBesideIcon(Rect iconBounds, bool isDockedRight)
     {
+        _lastIconBounds = iconBounds;
+        _lastIsDockedRight = isDockedRight;
         UpdateLayout();
-        var workArea = SystemParameters.WorkArea;
-        var menuWidth = ActualWidth > 0 ? ActualWidth : 340;
+
+        var iconCenter = new Point(iconBounds.Left + (iconBounds.Width / 2), iconBounds.Top + (iconBounds.Height / 2));
+        var workArea = Win32Helper.GetMonitorWorkAreaForDipPoint(iconCenter, this);
+        var menuWidth = ActualWidth > 0 ? ActualWidth : 342;
         var menuHeight = ActualHeight > 0 ? ActualHeight : 460;
 
         var targetLeft = isDockedRight
@@ -217,16 +238,34 @@ public partial class ContextMenuWindow : Window
 
         var targetTop = iconBounds.Top + (iconBounds.Height / 2) - (menuHeight / 2);
 
-        Left = Math.Clamp(targetLeft, workArea.Left + 8, workArea.Right - menuWidth - 8);
-        Top = Math.Clamp(targetTop, workArea.Top + 8, workArea.Bottom - menuHeight - 8);
+        Left = Math.Clamp(targetLeft, workArea.Left + 8, Math.Max(workArea.Left + 8, workArea.Right - menuWidth - 8));
+        Top = Math.Clamp(targetTop, workArea.Top + 8, Math.Max(workArea.Top + 8, workArea.Bottom - menuHeight - 8));
 
         MenuSlideTransform.X = isDockedRight ? 14 : -14;
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (IsLoaded && _lastIconBounds.Width > 0)
+        {
+            PositionBesideIcon(_lastIconBounds, _lastIsDockedRight);
+        }
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Win32Helper.HideFromAltTab(this);
+        if (_lastIconBounds.Width > 0)
+        {
+            PositionBesideIcon(_lastIconBounds, _lastIsDockedRight);
+        }
         PlayEntranceAnimation();
+    }
+
+    private void SetBusy(bool busy)
+    {
+        _isBusy = busy;
+        MenuRootStack.IsEnabled = !busy;
     }
 
     private void PlayEntranceAnimation()
@@ -430,11 +469,36 @@ public partial class ContextMenuWindow : Window
         }
     }
 
+    private async Task CheckFolderMediaAsync(string folderPath)
+    {
+        if (!Directory.Exists(folderPath)) return;
+        var hasMedia = await Task.Run(() =>
+        {
+            try
+            {
+                return Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
+                    .Any(f => IsPdfOrImageFile(Path.GetExtension(f)));
+            }
+            catch
+            {
+                return false;
+            }
+        });
+
+        if (IsVisible && string.Equals(_context.FilePaths.FirstOrDefault(), folderPath, StringComparison.OrdinalIgnoreCase))
+        {
+            MergeFolderPdfButton.Visibility = hasMedia ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    public void EndChildPreview() => _isChildPreviewOpen = false;
+
     private void ShelfItemsList_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Space && ShelfItemsList.SelectedItem is ShelfDisplayItem item)
         {
             e.Handled = true;
+            _isChildPreviewOpen = true;
             _onOpenQuickLook(item.FullPath);
         }
     }
@@ -443,6 +507,7 @@ public partial class ContextMenuWindow : Window
     {
         if (sender is Button btn && btn.Tag is string path)
         {
+            _isChildPreviewOpen = true;
             _onOpenQuickLook(path);
         }
     }
@@ -590,8 +655,10 @@ public partial class ContextMenuWindow : Window
 
     private async Task RunSinglePdfWorkerAsync(string status, Func<PdfWorkerClient, Task<string>> action)
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             ShowNotice(status);
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -602,6 +669,10 @@ public partial class ContextMenuWindow : Window
         catch (Exception ex)
         {
             ShowNotice($"حدث خطأ: {ex.Message}");
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -851,12 +922,12 @@ public partial class ContextMenuWindow : Window
         await RunSinglePdfWorkerAsync("جارٍ دمج محتويات المجلد في PDF...", w => w.MergeFolderToPdfAsync(folder));
     }
 
-    private void RenameFolderFiles_Click(object sender, RoutedEventArgs e)
+    private async void RenameFolderFiles_Click(object sender, RoutedEventArgs e)
     {
         var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
         if (!Directory.Exists(folder)) return;
 
-        var files = Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly).ToList();
+        var files = await Task.Run(() => Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly).ToList());
         if (files.Count == 0)
         {
             ShowNotice("المجلد لا يحتوي على ملفات مباشرة.");
@@ -910,14 +981,23 @@ public partial class ContextMenuWindow : Window
         PreviewNoticeBorder.Visibility = Visibility.Visible;
     }
 
-    private void UndoLast_Click(object sender, RoutedEventArgs e)
+    private async void UndoLast_Click(object sender, RoutedEventArgs e)
     {
-        var restored = _undoService.UndoLast();
-        UndoButton.Visibility = Visibility.Collapsed;
-        PreviewNoticeText.Text = restored > 0
-            ? $"تم التراجع وإرجاع {restored} ملفات إلى وضعها الأصلي."
-            : "لا توجد تغييرات للتراجع عنها.";
-        PreviewNoticeBorder.Visibility = Visibility.Visible;
+        if (_isBusy) return;
+        try
+        {
+            SetBusy(true);
+            var restored = await Task.Run(() => _undoService.UndoLast());
+            UndoButton.Visibility = Visibility.Collapsed;
+            PreviewNoticeText.Text = restored > 0
+                ? $"تم التراجع وإرجاع {restored} ملفات إلى وضعها الأصلي."
+                : "لا توجد تغييرات للتراجع عنها.";
+            PreviewNoticeBorder.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private void OpenSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -935,11 +1015,12 @@ public partial class ContextMenuWindow : Window
 
     private async Task UploadToCloudAsync(List<string> paths)
     {
-        if (paths.Count == 0) return;
+        if (paths.Count == 0 || _isBusy) return;
 
         string? tempZip = null;
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ الرفع إلى Supabase Storage...");
             string fileToUpload;
 
@@ -951,7 +1032,7 @@ public partial class ContextMenuWindow : Window
             {
                 var tempDir = Path.Combine(Path.GetTempPath(), "nbrs.Drop");
                 Directory.CreateDirectory(tempDir);
-                tempZip = Path.Combine(tempDir, $"share_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+                tempZip = Path.Combine(tempDir, $"share_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.zip");
 
                 await using var worker = new PdfWorkerClient();
                 worker.Start();
@@ -975,6 +1056,7 @@ public partial class ContextMenuWindow : Window
         }
         finally
         {
+            SetBusy(false);
             if (tempZip is not null && File.Exists(tempZip))
             {
                 try { File.Delete(tempZip); } catch { }
@@ -984,9 +1066,11 @@ public partial class ContextMenuWindow : Window
 
     private void OpenShareUrl_Click(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(_lastShareUrl))
+        if (!string.IsNullOrWhiteSpace(_lastShareUrl) &&
+            Uri.TryCreate(_lastShareUrl, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
-            Process.Start(new ProcessStartInfo { FileName = _lastShareUrl, UseShellExecute = true });
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
         }
         SafeClose();
     }
@@ -1025,7 +1109,14 @@ public partial class ContextMenuWindow : Window
         }
     }
 
-    private void Window_Deactivated(object? sender, EventArgs e) => SafeClose();
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
+        if (_isBusy || _isChildPreviewOpen)
+        {
+            return;
+        }
+        SafeClose();
+    }
 
     public void SafeClose()
     {

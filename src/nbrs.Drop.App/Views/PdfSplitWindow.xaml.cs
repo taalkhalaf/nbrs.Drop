@@ -36,7 +36,7 @@ public partial class PdfSplitWindow : FluentWindow
         }
     }
 
-    private async Task LoadPdfAsync(string pdfPath)
+    public async Task LoadPdfAsync(string pdfPath)
     {
         _loadCts?.Cancel();
         _loadCts?.Dispose();

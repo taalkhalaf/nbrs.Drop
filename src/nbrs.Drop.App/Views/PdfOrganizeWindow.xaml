@@ -84,13 +84,16 @@
                  BorderThickness="0"
                  AllowDrop="True"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
                  PreviewMouseLeftButtonDown="PagesListBox_PreviewMouseLeftButtonDown"
                  PreviewMouseMove="PagesListBox_PreviewMouseMove"
                  DragOver="PagesListBox_DragOver"
                  Drop="PagesListBox_Drop">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <WrapPanel HorizontalAlignment="Center" />
+                    <ui:VirtualizingWrapPanel />
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>

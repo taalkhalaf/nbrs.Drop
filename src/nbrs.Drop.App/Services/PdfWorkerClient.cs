@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using nbrs.Drop.App.Native;
 using nbrs.Drop.Core.Ipc;
 
 namespace nbrs.Drop.App.Services;
@@ -17,6 +18,8 @@ public sealed class PdfWorkerClient : IAsyncDisposable
     };
 
     private readonly SemaphoreSlim _ipcLock = new(1, 1);
+    private readonly StringBuilder _stderrBuffer = new();
+    private Win32JobObject? _jobObject;
     private Process? _process;
     private bool _disposed;
 
@@ -26,6 +29,9 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         {
             return;
         }
+
+        _stderrBuffer.Clear();
+        _jobObject ??= new Win32JobObject();
 
         var workerPath = ResolveWorkerExecutablePath();
         var startInfo = new ProcessStartInfo
@@ -43,6 +49,22 @@ public sealed class PdfWorkerClient : IAsyncDisposable
 
         _process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("تعذر تشغيل عملية المعالجة المنفصلة (nbrs.Drop.Worker).");
+
+        _jobObject.AssignProcess(_process);
+        _process.ErrorDataReceived += (_, args) =>
+        {
+            if (!string.IsNullOrEmpty(args.Data))
+            {
+                lock (_stderrBuffer)
+                {
+                    if (_stderrBuffer.Length < 4096)
+                    {
+                        _stderrBuffer.AppendLine(args.Data);
+                    }
+                }
+            }
+        };
+        _process.BeginErrorReadLine();
     }
 
     public async Task<int> OpenPdfAsync(string filePath, CancellationToken cancellationToken = default)
@@ -473,16 +495,39 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             await _process!.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken);
             await _process.StandardInput.FlushAsync(cancellationToken);
 
-            var line = await _process.StandardOutput.ReadLineAsync(cancellationToken);
+            string? line;
+            try
+            {
+                line = await _process.StandardOutput.ReadLineAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // Reset worker so a cancelled in-flight response never desynchronizes future requests
+                KillProcessQuietly();
+                throw;
+            }
+
             if (string.IsNullOrWhiteSpace(line))
             {
-                var err = await _process.StandardError.ReadToEndAsync(cancellationToken);
+                string err;
+                lock (_stderrBuffer)
+                {
+                    err = _stderrBuffer.ToString().Trim();
+                }
+
                 throw new InvalidOperationException(
                     string.IsNullOrWhiteSpace(err) ? "انقطع الاتصال مع عملية المعالجة." : err);
             }
 
             var response = JsonSerializer.Deserialize<WorkerResponse>(line, JsonOptions)
                 ?? throw new InvalidOperationException("استجابة غير صالحة من عملية المعالجة.");
+
+            if (!string.IsNullOrEmpty(response.Id) &&
+                !string.Equals(response.Id, request.Id, StringComparison.Ordinal))
+            {
+                KillProcessQuietly();
+                throw new InvalidOperationException("اختل تسلسل الاستجابة مع عملية المعالجة، يرجى إعادة المحاولة.");
+            }
 
             if (!response.Success)
             {
@@ -521,6 +566,27 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         throw new FileNotFoundException("تعذر العثور على nbrs.Drop.Worker.exe.");
     }
 
+    private void KillProcessQuietly()
+    {
+        if (_process is null) return;
+        try
+        {
+            if (!_process.HasExited)
+            {
+                _process.Kill(entireProcessTree: true);
+            }
+        }
+        catch
+        {
+            // Ignore
+        }
+        finally
+        {
+            _process.Dispose();
+            _process = null;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -529,12 +595,18 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         }
 
         _disposed = true;
+        var lockAcquired = false;
 
-        if (_process is not null)
+        try
         {
-            try
+            lockAcquired = await _ipcLock.WaitAsync(400);
+            if (_process is not null)
             {
-                if (!_process.HasExited)
+                if (!lockAcquired)
+                {
+                    KillProcessQuietly();
+                }
+                else if (!_process.HasExited)
                 {
                     var shutdownJson = JsonSerializer.Serialize(
                         new WorkerRequest { Id = "shutdown", Command = "shutdown" },
@@ -551,31 +623,26 @@ public sealed class PdfWorkerClient : IAsyncDisposable
                     }
                     catch (OperationCanceledException)
                     {
-                        _process.Kill(entireProcessTree: true);
+                        KillProcessQuietly();
                     }
                 }
-            }
-            catch
-            {
-                try
-                {
-                    if (!_process.HasExited)
-                    {
-                        _process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch
-                {
-                    // Ignore cleanup errors on exit
-                }
-            }
-            finally
-            {
-                _process.Dispose();
-                _process = null;
             }
         }
-
-        _ipcLock.Dispose();
+        catch
+        {
+            KillProcessQuietly();
+        }
+        finally
+        {
+            _process?.Dispose();
+            _process = null;
+            _jobObject?.Dispose();
+            _jobObject = null;
+            if (lockAcquired)
+            {
+                _ipcLock.Release();
+            }
+            _ipcLock.Dispose();
+        }
     }
 }

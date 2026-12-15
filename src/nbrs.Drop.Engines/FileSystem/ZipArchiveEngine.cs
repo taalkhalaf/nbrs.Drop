@@ -20,33 +20,62 @@ public static class ZipArchiveEngine
             ? Path.GetFileNameWithoutExtension(firstPath)
             : $"ملفات_مضغوطة_{DateTime.Now:yyyyMMdd}";
 
+        if (string.IsNullOrWhiteSpace(baseName))
+        {
+            baseName = "archive";
+        }
+
         var targetZipPath = string.IsNullOrWhiteSpace(outputZipPath)
             ? ResolveUniqueZipPath(parentDir, baseName)
             : outputZipPath;
 
-        using var archive = ZipFile.Open(targetZipPath, ZipArchiveMode.Create);
-        var usedEntryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var path in inputPaths)
+        var entryCount = 0;
+        var recurse = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+        try
         {
-            if (File.Exists(path))
+            using var archive = ZipFile.Open(targetZipPath, ZipArchiveMode.Create);
+            var usedEntryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in inputPaths)
             {
-                var entryName = ResolveUniqueEntryName(Path.GetFileName(path), usedEntryNames);
-                archive.CreateEntryFromFile(path, entryName, CompressionLevel.Optimal);
-            }
-            else if (Directory.Exists(path))
-            {
-                var rootFolderName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                if (File.Exists(path) && !string.Equals(path, targetZipPath, StringComparison.OrdinalIgnoreCase))
                 {
-                    var relative = Path.GetRelativePath(path, file);
-                    var entryName = ResolveUniqueEntryName(Path.Combine(rootFolderName, relative), usedEntryNames);
-                    archive.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
+                    var entryName = ResolveUniqueEntryName(Path.GetFileName(path), usedEntryNames);
+                    archive.CreateEntryFromFile(path, entryName, CompressionLevel.Optimal);
+                    entryCount++;
+                }
+                else if (Directory.Exists(path))
+                {
+                    var rootFolderName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    foreach (var file in Directory.EnumerateFiles(path, "*", recurse))
+                    {
+                        if (string.Equals(file, targetZipPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        var relative = Path.GetRelativePath(path, file);
+                        var desired = string.IsNullOrEmpty(rootFolderName) ? relative : Path.Combine(rootFolderName, relative);
+                        var entryName = ResolveUniqueEntryName(desired, usedEntryNames);
+                        archive.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
+                        entryCount++;
+                    }
                 }
             }
-        }
 
-        return targetZipPath;
+            if (entryCount == 0)
+            {
+                archive.Dispose();
+                throw new InvalidOperationException("لا توجد ملفات صالحة للضغط.");
+            }
+
+            return targetZipPath;
+        }
+        catch
+        {
+            try { if (File.Exists(targetZipPath)) File.Delete(targetZipPath); } catch { }
+            throw;
+        }
     }
 
     private static string ResolveUniqueZipPath(string directory, string baseName)

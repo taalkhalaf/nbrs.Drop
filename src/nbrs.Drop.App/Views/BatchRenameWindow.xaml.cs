@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using nbrs.Drop.App.Services;
 using nbrs.Drop.Core.FileSystem;
 using nbrs.Drop.Core.Ipc;
@@ -10,18 +11,24 @@ public partial class BatchRenameWindow : FluentWindow
 {
     private readonly IReadOnlyList<string> _files;
     private readonly UndoService? _undoService;
-    private readonly Action<string>? _onRenamedWithUndo;
+    private readonly Action<string, List<FileMoveRecord>>? _onRenamedWithUndo;
+    private readonly DispatcherTimer _debounceTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private List<BatchRenamePreviewItem> _preview = new();
 
     public BatchRenameWindow(
         IReadOnlyList<string> files,
         UndoService? undoService = null,
-        Action<string>? onRenamedWithUndo = null)
+        Action<string, List<FileMoveRecord>>? onRenamedWithUndo = null)
     {
         InitializeComponent();
         _files = files;
         _undoService = undoService;
         _onRenamedWithUndo = onRenamedWithUndo;
+        _debounceTimer.Tick += (_, _) =>
+        {
+            _debounceTimer.Stop();
+            RefreshPreview();
+        };
         RefreshPreview();
     }
 
@@ -29,7 +36,8 @@ public partial class BatchRenameWindow : FluentWindow
     {
         if (IsLoaded)
         {
-            RefreshPreview();
+            _debounceTimer.Stop();
+            _debounceTimer.Start();
         }
     }
 
@@ -43,26 +51,21 @@ public partial class BatchRenameWindow : FluentWindow
             NumberCheckBox.IsChecked == true);
 
         PreviewListView.ItemsSource = _preview;
-        StatusText.Text = $"معاينة { _preview.Count } ملفات جاهزة للتسمية.";
+        StatusText.Text = $"معاينة {_preview.Count} ملفات جاهزة للتسمية.";
     }
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var count = BatchRenameEngine.Apply(_preview);
-            var moves = _preview
-                .Where(p => !string.Equals(p.SourcePath, p.TargetPath, StringComparison.OrdinalIgnoreCase))
-                .Select(p => new FileMoveRecord(p.SourcePath, p.TargetPath))
-                .ToList();
-
+            var moves = await Task.Run(() => BatchRenameEngine.Apply(_preview));
             if (moves.Count > 0)
             {
                 _undoService?.Record("إعادة التسمية الجماعية", moves);
-                _onRenamedWithUndo?.Invoke($"تمت إعادة تسمية {count} ملفات بنجاح.");
+                _onRenamedWithUndo?.Invoke($"تمت إعادة تسمية {moves.Count} ملفات بنجاح.", moves);
             }
 
-            StatusText.Text = $"تمت إعادة تسمية {count} ملفات بنجاح.";
+            StatusText.Text = $"تمت إعادة تسمية {moves.Count} ملفات بنجاح.";
             await Task.Delay(700);
             Close();
         }

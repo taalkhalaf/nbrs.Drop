@@ -46,9 +46,8 @@ public partial class PdfWatermarkWindow : FluentWindow
             ApplyButton.IsEnabled = false;
             StatusText.Text = "جارٍ تطبيق العلامة المائية والترقيم...";
 
-            await using var worker = new PdfWorkerClient();
-            worker.Start();
-            var outputPath = await worker.WatermarkPdfAsync(_pdfPath, options);
+            var outputPath = await WorkerHostService.ExecuteAsync(
+                worker => worker.WatermarkPdfAsync(_pdfPath, options));
 
             _onCompleted(outputPath);
             Close();

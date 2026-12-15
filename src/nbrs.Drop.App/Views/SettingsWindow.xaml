@@ -101,7 +101,7 @@
                                 <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ui:TextBox x:Name="CustomOutputFolderBox" PlaceholderText="اختر مجلد الحفظ..." IsReadOnly="True" />
+                            <ui:TextBox x:Name="CustomOutputFolderBox" FlowDirection="LeftToRight" PlaceholderText="اختر مجلد الحفظ..." IsReadOnly="True" />
                             <ui:Button Grid.Column="2" Appearance="Secondary" Content="استعراض..." Click="BrowseCustomFolder_Click" />
                         </Grid>
 
@@ -182,6 +182,7 @@
 
                         <TextBlock Text="Project URL" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
                         <ui:TextBox x:Name="ProjectUrlBox"
+                                    FlowDirection="LeftToRight"
                                     PlaceholderText="https://your-project.supabase.co"
                                     Margin="0,0,0,12" />
 
@@ -194,7 +195,7 @@
 
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Bucket Name" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
-                                <ui:TextBox x:Name="BucketNameBox" PlaceholderText="nbrs-drop" />
+                                <ui:TextBox x:Name="BucketNameBox" FlowDirection="LeftToRight" PlaceholderText="nbrs-drop" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">

@@ -74,6 +74,7 @@ public static class SettingsService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private static readonly object FileIoLock = new();
     private static AppSettings? _cachedSettings;
     private static List<UploadHistoryItem>? _cachedHistory;
 
@@ -82,8 +83,10 @@ public static class SettingsService
 
     public static void SaveAll()
     {
-        Directory.CreateDirectory(AppDataFolder);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(Current, JsonOptions), Encoding.UTF8);
+        lock (FileIoLock)
+        {
+            WriteAtomic(SettingsPath, JsonSerializer.Serialize(Current, JsonOptions));
+        }
     }
 
     public static void SaveGeneralSettings(
@@ -118,8 +121,23 @@ public static class SettingsService
 
     public static void SaveSupabaseSettings(string projectUrl, string bucketName, string plainApiKey, string defaultLinkExpiry)
     {
+        var normalizedUrl = projectUrl.Trim().TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(normalizedUrl))
+        {
+            if (normalizedUrl.EndsWith("/storage/v1", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedUrl = normalizedUrl[..^"/storage/v1".Length].TrimEnd('/');
+            }
+
+            if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("يجب أن يبدأ رابط Project URL ببروتوكول https:// الصالح.");
+            }
+        }
+
         var settings = Current;
-        settings.Supabase.ProjectUrl = projectUrl.Trim().TrimEnd('/');
+        settings.Supabase.ProjectUrl = normalizedUrl;
         settings.Supabase.BucketName = bucketName.Trim();
         settings.Supabase.DefaultLinkExpiry = defaultLinkExpiry;
 
@@ -178,15 +196,23 @@ public static class SettingsService
             return string.Empty;
         }
 
+        byte[]? plainBytes = null;
         try
         {
             var encryptedBytes = Convert.FromBase64String(encrypted);
-            var plainBytes = ProtectedData.Unprotect(encryptedBytes, null, DataProtectionScope.CurrentUser);
+            plainBytes = ProtectedData.Unprotect(encryptedBytes, null, DataProtectionScope.CurrentUser);
             return Encoding.UTF8.GetString(plainBytes);
         }
         catch
         {
             return string.Empty;
+        }
+        finally
+        {
+            if (plainBytes is not null)
+            {
+                CryptographicOperations.ZeroMemory(plainBytes);
+            }
         }
     }
 
@@ -212,8 +238,15 @@ public static class SettingsService
     private static string EncryptWithDpapi(string plainText)
     {
         var plainBytes = Encoding.UTF8.GetBytes(plainText);
-        var protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
-        return Convert.ToBase64String(protectedBytes);
+        try
+        {
+            var protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
+            return Convert.ToBase64String(protectedBytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plainBytes);
+        }
     }
 
     private static AppSettings LoadSettings()
@@ -254,7 +287,24 @@ public static class SettingsService
 
     private static void SaveHistory(List<UploadHistoryItem> history)
     {
+        lock (FileIoLock)
+        {
+            WriteAtomic(HistoryPath, JsonSerializer.Serialize(history, JsonOptions));
+        }
+    }
+
+    private static void WriteAtomic(string targetPath, string content)
+    {
         Directory.CreateDirectory(AppDataFolder);
-        File.WriteAllText(HistoryPath, JsonSerializer.Serialize(history, JsonOptions), Encoding.UTF8);
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, content, Encoding.UTF8);
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 }

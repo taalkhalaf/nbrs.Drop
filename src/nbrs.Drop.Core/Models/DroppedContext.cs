@@ -23,7 +23,4 @@ public sealed record DroppedContext(
     public bool AllPdfs =>
         FilePaths.Count > 0 &&
         FilePaths.All(p => string.Equals(Path.GetExtension(p), ".pdf", StringComparison.OrdinalIgnoreCase));
-
-    public static DroppedContext CreateMockPdf(string fileName = "شهادات_التخرج_2026.pdf") =>
-        new(DroppedItemKind.SinglePdf, new[] { fileName }, fileName);
 }
