@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace nbrs.Drop.Core.Ipc;
 
 public sealed record SplitPageInstruction(int PageNumber, string DesiredName);
@@ -5,6 +7,34 @@ public sealed record SplitPageInstruction(int PageNumber, string DesiredName);
 public sealed record OrganizePageInstruction(int PageNumber, int RotationDegrees);
 
 public sealed record ScanPoint(double X, double Y);
+
+public static class ScanGeometryHelper
+{
+    /// <summary>
+    /// Transforms normalized 4-point crop coordinates [TopLeft, TopRight, BottomRight, BottomLeft]
+    /// under a 90-degree clockwise image rotation while preserving clockwise corner order.
+    /// </summary>
+    public static void RotateCorners90Clockwise(IList<ScanPoint> corners)
+    {
+        if (corners.Count != 4)
+        {
+            return;
+        }
+
+        static ScanPoint RotatePoint(ScanPoint p) =>
+            new(Math.Clamp(1.0 - p.Y, 0.0, 1.0), Math.Clamp(p.X, 0.0, 1.0));
+
+        var c0 = corners[0];
+        var c1 = corners[1];
+        var c2 = corners[2];
+        var c3 = corners[3];
+
+        corners[0] = RotatePoint(c3);
+        corners[1] = RotatePoint(c0);
+        corners[2] = RotatePoint(c1);
+        corners[3] = RotatePoint(c2);
+    }
+}
 
 public sealed record ScanPageSpec(
     string ImagePath,
@@ -16,7 +46,23 @@ public sealed record DuplicateFileEntry(string FullPath, long SizeBytes);
 
 public sealed record DuplicateGroupInfo(string Sha256Hash, long SizeBytes, List<string> FilePaths);
 
+public sealed record DuplicateCleanGroup(
+    string KeeperFilePath,
+    string ExpectedSha256,
+    List<string> FilesToRecycle);
+
 public sealed record FileMoveRecord(string SourcePath, string TargetPath);
+
+public sealed class FolderOperationException : IOException
+{
+    public List<FileMoveRecord> MovedFiles { get; }
+
+    public FolderOperationException(string message, IEnumerable<FileMoveRecord> movedFiles, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        MovedFiles = movedFiles.ToList();
+    }
+}
 
 public sealed class WatermarkOptions
 {
@@ -53,6 +99,7 @@ public sealed class WorkerRequest
     public ScanPageSpec? ScanPage { get; set; }
     public List<ScanPageSpec>? ScanPages { get; set; }
     public string? SortMode { get; set; }
+    public List<DuplicateCleanGroup>? CleanGroups { get; set; }
     public List<string>? EmptyDirectories { get; set; }
     public bool AutoZip { get; set; }
     public bool DeleteIntermediateFiles { get; set; }
@@ -65,6 +112,7 @@ public sealed class WorkerResponse
     public bool Success { get; set; }
     public string? Error { get; set; }
     public int PageCount { get; set; }
+    public int DeletedDirectoriesCount { get; set; }
     public int PageIndex { get; set; }
     public string? ImageBase64 { get; set; }
     public string? OutputFilePath { get; set; }
@@ -84,12 +132,14 @@ public sealed class WorkerResponse
         List<string>? outputFiles = null,
         List<DuplicateGroupInfo>? duplicateGroups = null,
         List<string>? emptyDirectories = null,
-        List<FileMoveRecord>? movedFiles = null) =>
+        List<FileMoveRecord>? movedFiles = null,
+        int deletedDirectoriesCount = 0) =>
         new()
         {
             Id = id,
             Success = true,
             PageCount = pageCount,
+            DeletedDirectoriesCount = deletedDirectoriesCount,
             PageIndex = pageIndex,
             ImageBase64 = imageBase64,
             OutputFilePath = outputFilePath,
@@ -100,11 +150,17 @@ public sealed class WorkerResponse
             MovedFiles = movedFiles
         };
 
-    public static WorkerResponse Fail(string id, string error) =>
+    public static WorkerResponse Fail(
+        string id,
+        string error,
+        List<FileMoveRecord>? movedFiles = null,
+        int pageCount = 0) =>
         new()
         {
             Id = id,
             Success = false,
-            Error = error
+            Error = error,
+            MovedFiles = movedFiles,
+            PageCount = pageCount
         };
 }

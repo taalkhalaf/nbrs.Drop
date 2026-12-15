@@ -37,7 +37,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _ = WorkerHostService.ShutdownIdleAsync();
+        _ = WorkerHostService.ShutdownIdleAsync(force: true);
         ClipboardHelper.CleanupAllTempClipboardFiles();
         base.OnExit(e);
     }

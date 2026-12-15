@@ -11,17 +11,19 @@ public static class ImageToolsEngine
     public static List<string> ConvertFormat(IReadOnlyList<string> inputPaths, string format, int quality = 90, string? customOutputDirectory = null)
     {
         var lower = format.ToLowerInvariant();
-        if (lower is not ("jpg" or "jpeg" or "png" or "webp" or "ico"))
+        if (lower is not ("jpg" or "jpeg" or "png" or "webp" or "ico" or "bmp"))
         {
             throw new InvalidOperationException($"صيغة غير مدعومة: {format}");
         }
 
         var ext = lower switch
         {
-            "jpg" or "jpeg" => ".jpg",
+            "jpg" => ".jpg",
+            "jpeg" => ".jpeg",
             "png" => ".png",
             "webp" => ".webp",
             "ico" => ".ico",
+            "bmp" => ".bmp",
             _ => ".jpg"
         };
 
@@ -38,21 +40,7 @@ public static class ImageToolsEngine
             var outPath = ResolveUniquePath(dir, baseName, ext);
 
             using var bitmap = DecodeOrientedBitmap(path);
-            if (ext == ".ico")
-            {
-                SaveAsIco(bitmap, outPath);
-            }
-            else
-            {
-                var skFormat = ext switch
-                {
-                    ".png" => SKEncodedImageFormat.Png,
-                    ".webp" => SKEncodedImageFormat.Webp,
-                    _ => SKEncodedImageFormat.Jpeg
-                };
-                SaveBitmap(bitmap, outPath, skFormat, ext == ".png" ? 100 : Math.Clamp(quality, 30, 100));
-            }
-
+            SaveBitmapByExtension(bitmap, outPath, ext, quality);
             outputs.Add(outPath);
         }
 
@@ -118,17 +106,10 @@ public static class ImageToolsEngine
 
             var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
             var baseName = Path.GetFileNameWithoutExtension(path);
-            var ext = Path.GetExtension(path).ToLowerInvariant();
-            var skFormat = ext switch
-            {
-                ".png" => SKEncodedImageFormat.Png,
-                ".webp" => SKEncodedImageFormat.Webp,
-                _ => SKEncodedImageFormat.Jpeg
-            };
-            var outExt = skFormat == SKEncodedImageFormat.Png ? ".png" : (skFormat == SKEncodedImageFormat.Webp ? ".webp" : ".jpg");
+            var outExt = ResolvePreservedOutputExtension(Path.GetExtension(path));
 
             var outPath = ResolveUniquePath(dir, $"{baseName}_مصغرة", outExt);
-            SaveBitmap(resized, outPath, skFormat, outExt == ".png" ? 100 : Math.Clamp(quality, 30, 100));
+            SaveBitmapByExtension(resized, outPath, outExt, quality);
             outputs.Add(outPath);
         }
 
@@ -145,21 +126,14 @@ public static class ImageToolsEngine
                 throw new FileNotFoundException("الصورة غير موجودة.", path);
             }
 
-            // Decoding to raw pixels and re-encoding drops all EXIF/IPTC/XMP metadata
+            // Decoding to raw pixels and re-encoding drops all EXIF/IPTC/XMP metadata while preserving format
             using var bitmap = DecodeOrientedBitmap(path);
             var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
             var baseName = Path.GetFileNameWithoutExtension(path);
-            var ext = Path.GetExtension(path).ToLowerInvariant();
-            var skFormat = ext switch
-            {
-                ".png" => SKEncodedImageFormat.Png,
-                ".webp" => SKEncodedImageFormat.Webp,
-                _ => SKEncodedImageFormat.Jpeg
-            };
-            var outExt = skFormat == SKEncodedImageFormat.Png ? ".png" : (skFormat == SKEncodedImageFormat.Webp ? ".webp" : ".jpg");
+            var outExt = ResolvePreservedOutputExtension(Path.GetExtension(path));
 
             var outPath = ResolveUniquePath(dir, $"{baseName}_بدون_بيانات", outExt);
-            SaveBitmap(bitmap, outPath, skFormat, outExt == ".png" ? 100 : 92);
+            SaveBitmapByExtension(bitmap, outPath, outExt, quality: 92);
             outputs.Add(outPath);
         }
 
@@ -212,6 +186,52 @@ public static class ImageToolsEngine
         {
             try { if (File.Exists(targetPath)) File.Delete(targetPath); } catch { }
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Preserves the original image extension whenever possible (including .bmp, .png, .webp, .jpg, .jpeg, .ico),
+    /// falling back to lossless .png only for formats without a direct single-frame encoder (such as .gif).
+    /// </summary>
+    private static string ResolvePreservedOutputExtension(string? originalExtension)
+    {
+        var ext = (originalExtension ?? string.Empty).ToLowerInvariant();
+        return ext switch
+        {
+            ".png" => ".png",
+            ".webp" => ".webp",
+            ".jpg" => ".jpg",
+            ".jpeg" => ".jpeg",
+            ".bmp" => ".bmp",
+            ".ico" => ".ico",
+            _ => ".png"
+        };
+    }
+
+    private static void SaveBitmapByExtension(SKBitmap bitmap, string outPath, string extension, int quality)
+    {
+        var ext = extension.ToLowerInvariant();
+        switch (ext)
+        {
+            case ".bmp":
+                SaveAsBmp(bitmap, outPath);
+                break;
+            case ".ico":
+                SaveAsIco(bitmap, outPath);
+                break;
+            case ".png":
+                SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Png, 100);
+                break;
+            case ".webp":
+                SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Webp, Math.Clamp(quality, 30, 100));
+                break;
+            case ".jpg":
+            case ".jpeg":
+                SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 30, 100));
+                break;
+            default:
+                SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Png, 100);
+                break;
         }
     }
 
@@ -290,9 +310,94 @@ public static class ImageToolsEngine
     private static void SaveBitmap(SKBitmap bitmap, string outPath, SKEncodedImageFormat format, int quality)
     {
         using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(format, quality);
+        using var data = image.Encode(format, quality)
+            ?? throw new InvalidOperationException($"تعذر ترميز الصورة بالصيغة المطلوبة ({format}).");
         using var fs = File.Create(outPath);
         data.SaveTo(fs);
+    }
+
+    private static void SaveAsBmp(SKBitmap bitmap, string outPath)
+    {
+        var width = bitmap.Width;
+        var height = bitmap.Height;
+        if (width <= 0 || height <= 0)
+        {
+            throw new InvalidOperationException("أبعاد صورة الـ BMP غير صالحة.");
+        }
+
+        var pixels = bitmap.Pixels;
+        var hasAlpha = false;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i].Alpha < 255)
+            {
+                hasAlpha = true;
+                break;
+            }
+        }
+
+        var bitsPerPixel = (ushort)(hasAlpha ? 32 : 24);
+        var bytesPerPixel = hasAlpha ? 4 : 3;
+        var rowBytes = width * bytesPerPixel;
+        var stride = (rowBytes + 3) & ~3;
+        var pixelDataSize = stride * height;
+        var fileSize = 54 + pixelDataSize;
+
+        using var fs = File.Create(outPath);
+        using var writer = new BinaryWriter(fs);
+
+        // BITMAPFILEHEADER (14 bytes)
+        writer.Write((byte)'B');
+        writer.Write((byte)'M');
+        writer.Write((uint)fileSize);
+        writer.Write((ushort)0);
+        writer.Write((ushort)0);
+        writer.Write((uint)54);
+
+        // BITMAPINFOHEADER (40 bytes)
+        writer.Write((uint)40);
+        writer.Write(width);
+        writer.Write(height); // Bottom-up standard DIB
+        writer.Write((ushort)1);
+        writer.Write(bitsPerPixel);
+        writer.Write((uint)0); // BI_RGB uncompressed
+        writer.Write((uint)pixelDataSize);
+        writer.Write(2835); // ~72 DPI horizontal
+        writer.Write(2835); // ~72 DPI vertical
+        writer.Write((uint)0);
+        writer.Write((uint)0);
+
+        var rowBuffer = new byte[stride];
+        for (var y = height - 1; y >= 0; y--)
+        {
+            Array.Clear(rowBuffer, 0, stride);
+            var rowOffset = y * width;
+            var dst = 0;
+
+            if (hasAlpha)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var c = pixels[rowOffset + x];
+                    rowBuffer[dst++] = c.Blue;
+                    rowBuffer[dst++] = c.Green;
+                    rowBuffer[dst++] = c.Red;
+                    rowBuffer[dst++] = c.Alpha;
+                }
+            }
+            else
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var c = pixels[rowOffset + x];
+                    rowBuffer[dst++] = c.Blue;
+                    rowBuffer[dst++] = c.Green;
+                    rowBuffer[dst++] = c.Red;
+                }
+            }
+
+            writer.Write(rowBuffer);
+        }
     }
 
     private static void SaveAsIco(SKBitmap bitmap, string outPath)

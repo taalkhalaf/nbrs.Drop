@@ -81,6 +81,7 @@
                         <ui:Button Appearance="Secondary"
                                    Icon="{ui:SymbolIcon FolderOpen24}"
                                    Content="اختيار PDF"
+                                   IsEnabled="{Binding IsNotBusy}"
                                    Padding="12,9"
                                    Margin="0,0,8,0"
                                    Click="BrowsePdfButton_Click"
@@ -89,6 +90,7 @@
                         <ui:Button Appearance="Secondary"
                                    Icon="{ui:SymbolIcon ClipboardPaste24}"
                                    Content="لصق قائمة أسماء"
+                                   IsEnabled="{Binding IsNotBusy}"
                                    Padding="14,9"
                                    Click="PasteNamesButton_Click"
                                    ToolTip="لصق عمود أسماء من إكسل أو المفكرة وتوزيعه تلقائياً على الصفحات" />
@@ -155,6 +157,7 @@
                     <ui:Button Grid.Column="2"
                                Appearance="Transparent"
                                Content="تغيير مجلد الحفظ"
+                               IsEnabled="{Binding IsNotBusy}"
                                Padding="10,4"
                                FontSize="11.5"
                                Click="ChangeOutputFolder_Click" />
@@ -322,7 +325,7 @@
                            Visibility="{Binding HasCompletedOutput, Converter={StaticResource BoolToVis}}"
                            Appearance="Primary"
                            Icon="{ui:SymbolIcon FolderOpen24}"
-                           Content="فتح مجلد الناتج"
+                           Content="{Binding OpenOutputButtonText}"
                            Padding="12,6"
                            Margin="10,0"
                            Click="OpenOutputFolder_Click" />

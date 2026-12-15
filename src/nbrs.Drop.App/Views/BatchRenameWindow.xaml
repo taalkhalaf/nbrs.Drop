@@ -112,7 +112,8 @@
                        Margin="0,0,8,0"
                        Click="Cancel_Click" />
 
-            <ui:Button Grid.Column="2"
+            <ui:Button x:Name="ApplyRenameButton"
+                       Grid.Column="2"
                        Appearance="Primary"
                        Icon="{ui:SymbolIcon Checkmark24}"
                        Content="تطبيق التسمية"

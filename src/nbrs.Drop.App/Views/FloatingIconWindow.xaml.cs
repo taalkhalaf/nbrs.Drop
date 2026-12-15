@@ -375,10 +375,11 @@ public partial class FloatingIconWindow : Window
         }
     }
 
-    private void OpenPdfSplitWindow(DroppedContext context)
+    private void OpenPdfSplitWindow(DroppedContext context, bool autoZipOutput)
     {
         if (_activeSplitWindow is { IsVisible: true })
         {
+            _activeSplitWindow.SetAutoZipOutput(autoZipOutput);
             if (context.FilePaths.Count > 0 && File.Exists(context.FilePaths[0]))
             {
                 _ = _activeSplitWindow.LoadPdfAsync(context.FilePaths[0]);
@@ -387,7 +388,7 @@ public partial class FloatingIconWindow : Window
             return;
         }
 
-        _activeSplitWindow = new PdfSplitWindow(context, EnterReadyToDragStateWithSummary);
+        _activeSplitWindow = new PdfSplitWindow(context, autoZipOutput, EnterReadyToDragStateWithSummary);
         _activeSplitWindow.Closed += (_, _) => _activeSplitWindow = null;
         _activeSplitWindow.Show();
         _activeSplitWindow.Activate();
@@ -570,7 +571,9 @@ public partial class FloatingIconWindow : Window
     }
 
     private void OpenSplitPreview_Click(object sender, RoutedEventArgs e) =>
-        OpenPdfSplitWindow(new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "اختر ملف PDF"));
+        OpenPdfSplitWindow(
+            new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "اختر ملف PDF"),
+            SettingsService.Current.Processing.AutoZipOutput);
 
     private void Window_Closed(object? sender, EventArgs e)
     {

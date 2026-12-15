@@ -54,10 +54,19 @@ public partial class BatchRenameWindow : FluentWindow
         StatusText.Text = $"معاينة {_preview.Count} ملفات جاهزة للتسمية.";
     }
 
+    private bool _isApplying;
+
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
+        if (_isApplying)
+        {
+            return;
+        }
+
         try
         {
+            _isApplying = true;
+            ApplyRenameButton.IsEnabled = false;
             var moves = await Task.Run(() => BatchRenameEngine.Apply(_preview));
             if (moves.Count > 0)
             {
@@ -72,6 +81,8 @@ public partial class BatchRenameWindow : FluentWindow
         catch (Exception ex)
         {
             StatusText.Text = $"حدث خطأ: {ex.Message}";
+            ApplyRenameButton.IsEnabled = true;
+            _isApplying = false;
         }
     }
 

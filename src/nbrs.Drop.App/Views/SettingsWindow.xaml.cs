@@ -41,7 +41,7 @@ public partial class SettingsWindow : FluentWindow
         var supa = SettingsService.Current.Supabase;
         ProjectUrlBox.Text = supa.ProjectUrl;
         BucketNameBox.Text = supa.BucketName;
-        SelectComboByTag(ExpiryCombo, supa.DefaultLinkExpiry);
+        SelectComboByTag(ExpiryCombo, string.IsNullOrWhiteSpace(supa.DefaultLinkExpiry) ? "24h" : supa.DefaultLinkExpiry);
 
         if (supa.IsConfigured)
         {
@@ -130,17 +130,52 @@ public partial class SettingsWindow : FluentWindow
             : $"عدد الملفات في السجل: {SettingsService.History.Count} (الحد الأقصى 20).";
     }
 
+    private bool _isTestingConnection;
+    private bool _isDeletingHistory;
+
     private async void TestConnection_Click(object sender, RoutedEventArgs e)
     {
-        var key = string.IsNullOrWhiteSpace(ApiKeyBox.Password)
-            ? SettingsService.GetDecryptedApiKey()
-            : ApiKeyBox.Password;
+        if (_isTestingConnection)
+        {
+            return;
+        }
 
         try
         {
+            var enteredUrl = SettingsService.NormalizeProjectUrl(
+                ProjectUrlBox.Text,
+                validateHttps: !string.IsNullOrWhiteSpace(ProjectUrlBox.Text));
+
+            if (string.IsNullOrWhiteSpace(enteredUrl))
+            {
+                SettingsStatusText.Text = "يرجى إدخال رابط المشروع (Project URL) أولاً.";
+                return;
+            }
+
+            string key;
+            if (string.IsNullOrWhiteSpace(ApiKeyBox.Password))
+            {
+                if (!SettingsService.CanReuseSavedApiKeyForUrl(enteredUrl))
+                {
+                    var hasPrevUrl = !string.IsNullOrWhiteSpace(SettingsService.Current.Supabase.ProjectUrl);
+                    SettingsStatusText.Text = hasPrevUrl
+                        ? "تم تغيير رابط المشروع (Project URL)؛ يرجى إدخال مفتاح الـ API الخاص بالمشروع الجديد."
+                        : "يرجى إدخال مفتاح الـ API لاختبار الاتصال.";
+                    return;
+                }
+
+                key = SettingsService.GetDecryptedApiKey(enteredUrl);
+            }
+            else
+            {
+                key = ApiKeyBox.Password;
+            }
+
+            _isTestingConnection = true;
             TestBtn.IsEnabled = false;
+            SaveSupabaseBtn.IsEnabled = false;
             SettingsStatusText.Text = "جارٍ اختبار الاتصال بـ Supabase Storage...";
-            await SupabaseStorageService.TestConnectionAsync(ProjectUrlBox.Text, BucketNameBox.Text, key);
+            await SupabaseStorageService.TestConnectionAsync(enteredUrl, BucketNameBox.Text, key);
             SettingsStatusText.Text = "تم الاتصال بنجاح! البيانات صالحة.";
         }
         catch (Exception ex)
@@ -149,15 +184,22 @@ public partial class SettingsWindow : FluentWindow
         }
         finally
         {
+            _isTestingConnection = false;
             TestBtn.IsEnabled = true;
+            SaveSupabaseBtn.IsEnabled = true;
         }
     }
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
+        if (_isTestingConnection)
+        {
+            return;
+        }
+
         try
         {
-            var expiry = (ExpiryCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Public";
+            var expiry = (ExpiryCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "24h";
             SettingsService.SaveSupabaseSettings(
                 ProjectUrlBox.Text,
                 BucketNameBox.Text,
@@ -177,29 +219,49 @@ public partial class SettingsWindow : FluentWindow
     {
         if (sender is FrameworkElement { Tag: UploadHistoryItem item })
         {
-            Clipboard.SetText(item.ShareUrl);
-            HistoryStatusText.Text = $"تم نسخ رابط «{item.FileName}» إلى الحافظة.";
+            if (string.IsNullOrWhiteSpace(item.ShareUrl))
+            {
+                HistoryStatusText.Text = $"لا يتوفر رابط مشاركة محفوظ لملف «{item.FileName}».";
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(item.ShareUrl);
+                HistoryStatusText.Text = $"تم نسخ رابط «{item.FileName}» إلى الحافظة.";
+            }
+            catch
+            {
+                HistoryStatusText.Text = "تعذر نسخ الرابط إلى الحافظة حالياً، يرجى المحاولة مرة أخرى.";
+            }
         }
     }
 
     private async void DeleteHistoryItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: UploadHistoryItem item })
+        if (_isDeletingHistory || sender is not FrameworkElement { Tag: UploadHistoryItem item } btn)
         {
             return;
         }
 
         try
         {
+            _isDeletingHistory = true;
+            btn.IsEnabled = false;
             HistoryStatusText.Text = $"جارٍ حذف «{item.FileName}» من السحابة...";
-            await SupabaseStorageService.DeleteFileAsync(item.ObjectPath);
+            await SupabaseStorageService.DeleteFileAsync(item);
             SettingsService.RemoveUploadHistory(item.Id);
             RefreshHistory();
             HistoryStatusText.Text = $"تم حذف «{item.FileName}» من السحابة ومن السجل.";
         }
         catch (Exception ex)
         {
+            btn.IsEnabled = true;
             HistoryStatusText.Text = $"تعذر الحذف: {ex.Message}";
+        }
+        finally
+        {
+            _isDeletingHistory = false;
         }
     }
 

@@ -1,34 +1,94 @@
 param(
-    [string]$Version = "1.1.0"
+    [string]$Version = "1.0.0"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$pubDir = Join-Path $root "release\nbrs.Drop-v$Version-win-x64"
-$zipPath = Join-Path $root "release\nbrs.Drop-v$Version-win-x64-portable.zip"
+$releaseDir = Join-Path $root "release"
+New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 
-if (Test-Path $pubDir) { Remove-Item $pubDir -Recurse -Force }
-if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+$pubDir = Join-Path $releaseDir "nbrs.Drop-v$Version-win-x64"
+$zipPath = Join-Path $releaseDir "nbrs.Drop-v$Version-win-x64-portable.zip"
 
-dotnet publish (Join-Path $root "src\nbrs.Drop.App\nbrs.Drop.App.csproj") `
-    -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $pubDir
+$stageId = [guid]::NewGuid().ToString("N").Substring(0, 8)
+$stagingDir = Join-Path $releaseDir "_staging-nbrs.Drop-v$Version-$stageId"
+$stagingZip = Join-Path $releaseDir "_staging-nbrs.Drop-v$Version-$stageId.zip"
 
-dotnet publish (Join-Path $root "src\nbrs.Drop.Worker\nbrs.Drop.Worker.csproj") `
-    -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $pubDir
+try {
+    New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
 
-# Ensure QPDF native binary is in runtimes\win-x64\native and remove duplicate root copy
-$nativeDir = Join-Path $pubDir "runtimes\win-x64\native"
-New-Item -ItemType Directory -Force -Path $nativeDir | Out-Null
-$rootQpdf = Join-Path $pubDir "qpdf30.dll"
-if (Test-Path $rootQpdf) {
-    Move-Item $rootQpdf (Join-Path $nativeDir "qpdf30.dll") -Force
+    dotnet publish (Join-Path $root "src\nbrs.Drop.App\nbrs.Drop.App.csproj") `
+        -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $stagingDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish failed for nbrs.Drop.App.csproj with exit code $LASTEXITCODE."
+    }
+
+    dotnet publish (Join-Path $root "src\nbrs.Drop.Worker\nbrs.Drop.Worker.csproj") `
+        -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $stagingDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish failed for nbrs.Drop.Worker.csproj with exit code $LASTEXITCODE."
+    }
+
+    # Ensure QPDF native binary is in runtimes\win-x64\native and remove duplicate root copy
+    $nativeDir = Join-Path $stagingDir "runtimes\win-x64\native"
+    New-Item -ItemType Directory -Force -Path $nativeDir | Out-Null
+    $rootQpdf = Join-Path $stagingDir "qpdf30.dll"
+    if (Test-Path -LiteralPath $rootQpdf) {
+        Move-Item -LiteralPath $rootQpdf -Destination (Join-Path $nativeDir "qpdf30.dll") -Force
+    }
+
+    # Remove debug symbols and unused OpenCV FFmpeg video binary (~157 MB uncompressed saved)
+    Get-ChildItem -Path $stagingDir -Recurse -Filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
+    $ffmpeg = Join-Path $stagingDir "opencv_videoio_ffmpeg4140_64.dll"
+    if (Test-Path -LiteralPath $ffmpeg) {
+        Remove-Item -LiteralPath $ffmpeg -Force
+    }
+
+    # Verify critical worker and native binaries exist in staging before touching previous release artifacts
+    $requiredBinaries = @(
+        "nbrs.Drop.Worker.exe",
+        "pdfium.dll",
+        "qpdf30.dll",
+        "OpenCvSharpExtern.dll"
+    )
+
+    $missingBinaries = @()
+    foreach ($binary in $requiredBinaries) {
+        $inRoot = Test-Path -LiteralPath (Join-Path $stagingDir $binary)
+        $inNative = Test-Path -LiteralPath (Join-Path $nativeDir $binary)
+        if (-not ($inRoot -or $inNative)) {
+            $missingBinaries += $binary
+        }
+    }
+
+    if ($missingBinaries.Count -gt 0) {
+        throw "Staging verification failed. Missing required binaries: $($missingBinaries -join ', ')"
+    }
+
+    Compress-Archive -Path "$stagingDir\*" -DestinationPath $stagingZip -CompressionLevel Optimal
+    if (-not (Test-Path -LiteralPath $stagingZip)) {
+        throw "Failed to create staged portable ZIP archive."
+    }
+
+    # Atomically replace previous release output only after staging build and validation succeed
+    if (Test-Path -LiteralPath $pubDir) {
+        Remove-Item -LiteralPath $pubDir -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $zipPath) {
+        Remove-Item -LiteralPath $zipPath -Force
+    }
+
+    Move-Item -LiteralPath $stagingDir -Destination $pubDir
+    Move-Item -LiteralPath $stagingZip -Destination $zipPath
+
+    $zipItem = Get-Item -LiteralPath $zipPath
+    Write-Host "Published portable ZIP: $($zipItem.FullName) ($([math]::Round($zipItem.Length / 1MB, 1)) MB)"
 }
-
-# Remove debug symbols and unused OpenCV FFmpeg video binary (~157 MB uncompressed saved)
-Get-ChildItem -Path $pubDir -Recurse -Filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
-$ffmpeg = Join-Path $pubDir "opencv_videoio_ffmpeg4140_64.dll"
-if (Test-Path $ffmpeg) { Remove-Item $ffmpeg -Force }
-
-Compress-Archive -Path "$pubDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
-$zipItem = Get-Item $zipPath
-Write-Host "Published portable ZIP: $($zipItem.FullName) ($([math]::Round($zipItem.Length / 1MB, 1)) MB)"
+finally {
+    if (Test-Path -LiteralPath $stagingDir) {
+        Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $stagingZip) {
+        Remove-Item -LiteralPath $stagingZip -Force -ErrorAction SilentlyContinue
+    }
+}

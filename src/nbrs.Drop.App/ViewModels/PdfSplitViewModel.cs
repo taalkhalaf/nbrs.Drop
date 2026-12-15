@@ -32,7 +32,13 @@ public partial class PdfSplitViewModel : ObservableObject
     private bool _hasCompletedOutput;
 
     [ObservableProperty]
+    private string? _completedZipPath;
+
+    [ObservableProperty]
     private bool _isBusy;
+
+    [ObservableProperty]
+    private bool _isDocumentLoaded;
 
     [ObservableProperty]
     private bool _isPasteOverlayOpen;
@@ -49,7 +55,9 @@ public partial class PdfSplitViewModel : ObservableObject
         : "اسحب ملف PDF أو اختر ملفاً للمعاينة";
 
     public string SaveButtonText => IsBusy ? "جارٍ التقسيم..." : $"حفظ الملفات ({IncludedCount})";
-    public bool CanSave => !IsBusy && IncludedCount > 0 && File.Exists(SourceFilePath);
+    public string OpenOutputButtonText => !string.IsNullOrEmpty(CompletedZipPath) ? "فتح الناتج" : "فتح مجلد الناتج";
+    public bool IsNotBusy => !IsBusy;
+    public bool CanSave => !IsBusy && IsDocumentLoaded && IncludedCount > 0 && File.Exists(SourceFilePath);
 
     public PdfSplitViewModel(DroppedContext context)
     {
@@ -65,6 +73,9 @@ public partial class PdfSplitViewModel : ObservableObject
 
     public void SetSourceFile(string filePath)
     {
+        Pages.Clear();
+        IsDocumentLoaded = false;
+
         SourceFilePath = filePath;
         SourceFileName = Path.GetFileName(filePath);
 
@@ -75,6 +86,7 @@ public partial class PdfSplitViewModel : ObservableObject
         var folderName = Path.GetFileNameWithoutExtension(filePath);
         OutputDirectory = Path.Combine(parentDir, folderName);
 
+        CompletedZipPath = null;
         HasCompletedOutput = false;
         HasStatusMessage = false;
         NotifyCountsChanged();
@@ -88,6 +100,7 @@ public partial class PdfSplitViewModel : ObservableObject
             Pages.Add(new PdfPageItemViewModel(i, () => NamingTemplate, NotifyCountsChanged));
         }
 
+        IsDocumentLoaded = pageCount > 0;
         NotifyCountsChanged();
     }
 
@@ -105,10 +118,21 @@ public partial class PdfSplitViewModel : ObservableObject
         }
     }
 
+    partial void OnCompletedZipPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(OpenOutputButtonText));
+    }
+
     partial void OnIsBusyChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsNotBusy));
         OnPropertyChanged(nameof(SaveButtonText));
         OnPropertyChanged(nameof(CanSave));
+    }
+
+    partial void OnIsDocumentLoadedChanged(bool value)
+    {
+        NotifyCountsChanged();
     }
 
     private void NotifyCountsChanged()

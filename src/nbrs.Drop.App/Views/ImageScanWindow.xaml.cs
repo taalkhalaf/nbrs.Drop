@@ -34,6 +34,7 @@ public partial class ImageScanWindow : FluentWindow
     private int _currentIndex;
     private int _activeHandleIndex = -1;
     private bool _isShowingProcessedPreview;
+    private bool _isBusy;
     private BitmapSource? _currentDisplayBitmap;
 
     public ImageScanWindow(IReadOnlyList<string> imagePaths, Action<string> onCompleted)
@@ -51,6 +52,16 @@ public partial class ImageScanWindow : FluentWindow
 
     private ScanPageState CurrentPage => _pages[_currentIndex];
 
+    private void SetBusy(bool busy)
+    {
+        _isBusy = busy;
+        RotateBtn.IsEnabled = !busy;
+        TogglePreviewBtn.IsEnabled = !busy;
+        ExportPdfBtn.IsEnabled = !busy;
+        PrevBtn.IsEnabled = !busy && _currentIndex > 0;
+        NextBtn.IsEnabled = !busy && _currentIndex < _pages.Count - 1;
+    }
+
     private async Task LoadCurrentPageAsync()
     {
         _isShowingProcessedPreview = false;
@@ -59,8 +70,8 @@ public partial class ImageScanWindow : FluentWindow
         TogglePreviewBtn.Content = "معاينة الفلتر والقص";
 
         PageCounterText.Text = $"{_currentIndex + 1} / {_pages.Count}";
-        PrevBtn.IsEnabled = _currentIndex > 0;
-        NextBtn.IsEnabled = _currentIndex < _pages.Count - 1;
+        PrevBtn.IsEnabled = !_isBusy && _currentIndex > 0;
+        NextBtn.IsEnabled = !_isBusy && _currentIndex < _pages.Count - 1;
 
         var state = CurrentPage;
         FilterOriginal.IsChecked = state.Filter == "Original";
@@ -72,12 +83,14 @@ public partial class ImageScanWindow : FluentWindow
             _currentDisplayBitmap = LoadRotatedBitmap(state.ImagePath, state.RotationDegrees);
             SourceImage.Source = _currentDisplayBitmap;
             UpdateOverlayGeometry();
+            _ = Dispatcher.InvokeAsync(UpdateOverlayGeometry, System.Windows.Threading.DispatcherPriority.Loaded);
         }
         catch
         {
             // Fallback to Worker (OpenCV) for WebP or formats without WIC codec
             try
             {
+                SetBusy(true);
                 StatusText.Text = "جارٍ فك ترميز الصورة...";
                 var bmpBytes = await _workerClient.PreviewScanAsync(
                     new ScanPageSpec(state.ImagePath, new List<ScanPoint>(), "Original", state.RotationDegrees),
@@ -92,11 +105,16 @@ public partial class ImageScanWindow : FluentWindow
                 _currentDisplayBitmap = bmp;
                 SourceImage.Source = _currentDisplayBitmap;
                 UpdateOverlayGeometry();
+                _ = Dispatcher.InvokeAsync(UpdateOverlayGeometry, System.Windows.Threading.DispatcherPriority.Loaded);
                 StatusText.Text = "اسحب زوايا المستند الأربع لضبط القص، ثم اختر الفلتر واضغط حفظ كـ A4 PDF.";
             }
             catch (Exception ex)
             {
                 StatusText.Text = $"تعذر تحميل الصورة: {ex.Message}";
+            }
+            finally
+            {
+                SetBusy(false);
             }
         }
     }
@@ -241,6 +259,7 @@ public partial class ImageScanWindow : FluentWindow
 
     private async void PrevImage_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         if (_currentIndex > 0)
         {
             _currentIndex--;
@@ -250,6 +269,7 @@ public partial class ImageScanWindow : FluentWindow
 
     private async void NextImage_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         if (_currentIndex < _pages.Count - 1)
         {
             _currentIndex++;
@@ -259,13 +279,25 @@ public partial class ImageScanWindow : FluentWindow
 
     private async void Rotate_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         CurrentPage.RotationDegrees = (CurrentPage.RotationDegrees + 90) % 360;
+        RotateCornersInPlace90Clockwise(CurrentPage.Corners);
         await LoadCurrentPageAsync();
+    }
+
+    private static void RotateCornersInPlace90Clockwise(Point[] corners)
+    {
+        var scanPts = corners.Select(c => new ScanPoint(c.X, c.Y)).ToList();
+        ScanGeometryHelper.RotateCorners90Clockwise(scanPts);
+        for (var i = 0; i < scanPts.Count; i++)
+        {
+            corners[i] = new Point(scanPts[i].X, scanPts[i].Y);
+        }
     }
 
     private async void FilterChanged(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || sender is not FrameworkElement { Tag: string filter })
+        if (!IsLoaded || _isBusy || sender is not FrameworkElement { Tag: string filter })
         {
             return;
         }
@@ -279,6 +311,7 @@ public partial class ImageScanWindow : FluentWindow
 
     private async void TogglePreview_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         if (_isShowingProcessedPreview)
         {
             _isShowingProcessedPreview = false;
@@ -293,8 +326,10 @@ public partial class ImageScanWindow : FluentWindow
 
     private async Task ShowProcessedPreviewAsync()
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             StatusText.Text = "جارٍ معالجة المعاينة عبر OpenCV...";
             var spec = BuildSpec(CurrentPage);
             var bmpBytes = await _workerClient.PreviewScanAsync(spec, maxWidth: 850);
@@ -318,13 +353,18 @@ public partial class ImageScanWindow : FluentWindow
         {
             StatusText.Text = $"تعذرت المعاينة: {ex.Message}";
         }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async void ExportPdf_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         try
         {
-            ExportPdfBtn.IsEnabled = false;
+            SetBusy(true);
             StatusText.Text = "جارٍ معالجة الصفحات وتصدير ملف PDF بحجم A4...";
 
             var specs = _pages.Select(BuildSpec).ToList();
@@ -335,8 +375,8 @@ public partial class ImageScanWindow : FluentWindow
         }
         catch (Exception ex)
         {
+            SetBusy(false);
             StatusText.Text = $"فشل التصدير: {ex.Message}";
-            ExportPdfBtn.IsEnabled = true;
         }
     }
 

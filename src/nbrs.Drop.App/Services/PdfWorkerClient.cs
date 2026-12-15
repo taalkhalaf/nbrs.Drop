@@ -8,6 +8,20 @@ using nbrs.Drop.Core.Ipc;
 namespace nbrs.Drop.App.Services;
 
 /// <summary>
+/// Exception thrown when the Worker reports an operation failure, preserving any partial file moves for Undo.
+/// </summary>
+public sealed class WorkerOperationException : InvalidOperationException
+{
+    public IReadOnlyList<FileMoveRecord> MovedFiles { get; }
+
+    public WorkerOperationException(string message, IReadOnlyList<FileMoveRecord>? movedFiles = null)
+        : base(message)
+    {
+        MovedFiles = movedFiles ?? Array.Empty<FileMoveRecord>();
+    }
+}
+
+/// <summary>
 /// Manages the lifecycle and NDJSON IPC communication with the isolated nbrs.Drop.Worker process.
 /// </summary>
 public sealed class PdfWorkerClient : IAsyncDisposable
@@ -116,7 +130,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
     }
 
     public async Task<string> MergePdfsAsync(
@@ -184,10 +198,13 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return (
-            response.OutputDirectory ?? throw new InvalidOperationException("لم يُرجع مجلد الصور."),
-            response.OutputFilePath,
-            response.OutputFiles ?? new List<string>());
+        var (validZip, validFiles) = NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
+        var resolvedDir = (!string.IsNullOrWhiteSpace(response.OutputDirectory) && Directory.Exists(response.OutputDirectory)
+                ? response.OutputDirectory
+                : Path.GetDirectoryName(validZip))
+            ?? throw new InvalidOperationException("لم يُرجع مجلد الصور.");
+
+        return (resolvedDir, validZip, validFiles);
     }
 
     public async Task<string> OrganizePdfAsync(
@@ -283,7 +300,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
     }
 
     public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> ResizeImagesAsync(
@@ -309,7 +326,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
     }
 
     public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> StripExifAsync(
@@ -327,7 +344,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             DeleteIntermediateFiles = deleteIntermediate
         }, cancellationToken);
 
-        return (response.OutputFilePath, response.OutputFiles ?? new List<string>());
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
     }
 
     public async Task<string> ImagesToPdfAsync(
@@ -455,8 +472,8 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             response.EmptyDirectories ?? new List<string>());
     }
 
-    public async Task<int> CleanDuplicatesAsync(
-        List<string> filesToRecycle,
+    public async Task<(int RecycledFiles, int DeletedDirectories)> CleanDuplicatesAsync(
+        List<DuplicateCleanGroup> cleanGroups,
         List<string> emptyDirectories,
         CancellationToken cancellationToken = default)
     {
@@ -464,11 +481,32 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         {
             Id = Guid.NewGuid().ToString("N"),
             Command = "clean_duplicates",
-            InputFiles = filesToRecycle,
+            CleanGroups = cleanGroups,
             EmptyDirectories = emptyDirectories
         }, cancellationToken);
 
-        return response.PageCount;
+        return (response.PageCount, response.DeletedDirectoriesCount);
+    }
+
+    private static (string? ZipPath, IReadOnlyList<string> OutputFiles) NormalizeBatchOutputs(
+        WorkerResponse response,
+        bool autoZip,
+        bool deleteIntermediate)
+    {
+        var validZip = !string.IsNullOrWhiteSpace(response.OutputFilePath) && File.Exists(response.OutputFilePath)
+            ? response.OutputFilePath
+            : null;
+
+        if (autoZip && deleteIntermediate)
+        {
+            return (validZip, validZip is not null ? new[] { validZip } : Array.Empty<string>());
+        }
+
+        var existingFiles = (response.OutputFiles ?? Enumerable.Empty<string>())
+            .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+            .ToList();
+
+        return (validZip, existingFiles);
     }
 
     private async Task<WorkerResponse> SendAsync(WorkerRequest request, CancellationToken cancellationToken)
@@ -522,8 +560,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
             var response = JsonSerializer.Deserialize<WorkerResponse>(line, JsonOptions)
                 ?? throw new InvalidOperationException("استجابة غير صالحة من عملية المعالجة.");
 
-            if (!string.IsNullOrEmpty(response.Id) &&
-                !string.Equals(response.Id, request.Id, StringComparison.Ordinal))
+            if (!string.Equals(response.Id, request.Id, StringComparison.Ordinal))
             {
                 KillProcessQuietly();
                 throw new InvalidOperationException("اختل تسلسل الاستجابة مع عملية المعالجة، يرجى إعادة المحاولة.");
@@ -531,7 +568,7 @@ public sealed class PdfWorkerClient : IAsyncDisposable
 
             if (!response.Success)
             {
-                throw new InvalidOperationException(response.Error ?? "فشل تنفيذ العملية.");
+                throw new WorkerOperationException(response.Error ?? "فشل تنفيذ العملية.", response.MovedFiles);
             }
 
             return response;

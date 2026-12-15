@@ -200,7 +200,7 @@
 
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="مدة صلاحية الرابط الافتراضية" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
-                                <ComboBox x:Name="ExpiryCombo" SelectedIndex="0">
+                                <ComboBox x:Name="ExpiryCombo" SelectedIndex="1">
                                     <ComboBoxItem Content="رابط عام دائم (Public)" Tag="Public" />
                                     <ComboBoxItem Content="رابط مؤقت (24 ساعة)" Tag="24h" />
                                     <ComboBoxItem Content="رابط مؤقت (7 أيام)" Tag="7d" />
@@ -227,7 +227,8 @@
                                        Padding="14,9"
                                        Margin="0,0,10,0"
                                        Click="TestConnection_Click" />
-                            <ui:Button Appearance="Primary"
+                            <ui:Button x:Name="SaveSupabaseBtn"
+                                       Appearance="Primary"
                                        Icon="{ui:SymbolIcon Save24}"
                                        Content="حفظ الإعدادات"
                                        Padding="18,9"

@@ -14,14 +14,24 @@ public partial class PdfSplitWindow : FluentWindow
     private readonly PdfSplitViewModel _viewModel;
     private readonly PdfWorkerClient _workerClient = new();
     private readonly Action<string, string?>? _onAutoZipCompleted;
+    private bool _autoZipOutput;
     private CancellationTokenSource? _loadCts;
 
-    public PdfSplitWindow(DroppedContext context, Action<string, string?>? onAutoZipCompleted = null)
+    public PdfSplitWindow(
+        DroppedContext context,
+        bool? autoZipOutput = null,
+        Action<string, string?>? onAutoZipCompleted = null)
     {
         InitializeComponent();
+        _autoZipOutput = autoZipOutput ?? SettingsService.Current.Processing.AutoZipOutput;
         _onAutoZipCompleted = onAutoZipCompleted;
         _viewModel = new PdfSplitViewModel(context);
         DataContext = _viewModel;
+    }
+
+    public void SetAutoZipOutput(bool autoZipOutput)
+    {
+        _autoZipOutput = autoZipOutput;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -43,10 +53,12 @@ public partial class PdfSplitWindow : FluentWindow
         _loadCts = new CancellationTokenSource();
         var ct = _loadCts.Token;
 
+        // Immediately clear previous pages and keep Save disabled until OpenPdfAsync succeeds
+        _viewModel.SetSourceFile(pdfPath);
+
         try
         {
             _viewModel.IsBusy = true;
-            _viewModel.SetSourceFile(pdfPath);
 
             _workerClient.Start();
             var pageCount = await _workerClient.OpenPdfAsync(pdfPath, ct);
@@ -79,6 +91,11 @@ public partial class PdfSplitWindow : FluentWindow
 
     private async void BrowsePdfButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_viewModel.IsBusy)
+        {
+            return;
+        }
+
         var dialog = new OpenFileDialog
         {
             Title = "اختر ملف PDF",
@@ -103,6 +120,7 @@ public partial class PdfSplitWindow : FluentWindow
 
         if (dialog.ShowDialog(this) == true)
         {
+            _viewModel.CompletedZipPath = null;
             _viewModel.OutputDirectory = dialog.FolderName;
         }
     }
@@ -152,7 +170,12 @@ public partial class PdfSplitWindow : FluentWindow
 
     private async void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.IncludedCount == 0)
+        if (_viewModel.IsBusy)
+        {
+            return;
+        }
+
+        if (!_viewModel.IsDocumentLoaded || _viewModel.IncludedCount == 0)
         {
             _viewModel.ShowStatus("يرجى الإبقاء على صفحة واحدة على الأقل قبل الحفظ.");
             return;
@@ -161,6 +184,7 @@ public partial class PdfSplitWindow : FluentWindow
         try
         {
             _viewModel.IsBusy = true;
+            _viewModel.CompletedZipPath = null;
             var proc = SettingsService.Current.Processing;
             var instructions = _viewModel.BuildSplitInstructions();
             var beforeBytes = new FileInfo(_viewModel.SourceFilePath).Length;
@@ -168,20 +192,22 @@ public partial class PdfSplitWindow : FluentWindow
                 _viewModel.SourceFilePath,
                 _viewModel.OutputDirectory,
                 instructions,
-                proc.AutoZipOutput,
+                _autoZipOutput,
                 proc.DeleteIntermediateFilesOnAutoZip);
 
-            if (!string.IsNullOrEmpty(zipPath) && File.Exists(zipPath))
+            var hasValidZip = !string.IsNullOrEmpty(zipPath) && File.Exists(zipPath);
+            if (hasValidZip)
             {
-                var afterBytes = new FileInfo(zipPath).Length;
+                _viewModel.CompletedZipPath = zipPath;
+                var afterBytes = new FileInfo(zipPath!).Length;
                 var pct = beforeBytes > 0 ? Math.Max(0, (int)Math.Round((1.0 - ((double)afterBytes / beforeBytes)) * 100)) : 0;
-                _onAutoZipCompleted?.Invoke(zipPath, $"تم التقسيم والضغط في ZIP (توفير {pct}%)");
+                _onAutoZipCompleted?.Invoke(zipPath!, $"تم التقسيم والضغط في ZIP (توفير {pct}%)");
             }
 
             _viewModel.ShowStatus(
-                string.IsNullOrEmpty(zipPath)
+                !hasValidZip
                     ? $"تم حفظ {createdFiles.Count} ملفات PDF بنجاح في المجلد المحدد."
-                    : $"تم حفظ {createdFiles.Count} ملفات وضغطها في ZIP بنجاح.",
+                    : $"تم حفظ {instructions.Count} ملفات وضغطها في ZIP بنجاح.",
                 completed: true);
         }
         catch (Exception ex)
@@ -196,6 +222,12 @@ public partial class PdfSplitWindow : FluentWindow
 
     private void OpenOutputFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrEmpty(_viewModel.CompletedZipPath) && File.Exists(_viewModel.CompletedZipPath))
+        {
+            Process.Start("explorer.exe", $"/select,\"{_viewModel.CompletedZipPath}\"");
+            return;
+        }
+
         if (Directory.Exists(_viewModel.OutputDirectory))
         {
             Process.Start(new ProcessStartInfo

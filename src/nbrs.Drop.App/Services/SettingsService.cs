@@ -26,13 +26,15 @@ public sealed class SupabaseSettings
 {
     public string ProjectUrl { get; set; } = string.Empty;
     public string BucketName { get; set; } = string.Empty;
+    public string ApiKeyProjectUrl { get; set; } = string.Empty;
     public string EncryptedApiKey { get; set; } = string.Empty;
-    public string DefaultLinkExpiry { get; set; } = "Public";
+    public string DefaultLinkExpiry { get; set; } = "24h";
 
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(ProjectUrl) &&
         !string.IsNullOrWhiteSpace(BucketName) &&
-        !string.IsNullOrWhiteSpace(EncryptedApiKey);
+        !string.IsNullOrWhiteSpace(EncryptedApiKey) &&
+        SettingsService.UrlsMatch(ProjectUrl, ApiKeyProjectUrl);
 }
 
 public sealed class AppSettings
@@ -47,13 +49,15 @@ public sealed class UploadHistoryItem
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string FileName { get; set; } = string.Empty;
     public string ObjectPath { get; set; } = string.Empty;
+    public string ProjectUrl { get; set; } = string.Empty;
+    public string BucketName { get; set; } = string.Empty;
     public string ShareUrl { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; } = DateTime.Now;
-    public string ExpiryLabel { get; set; } = "رابط عام دائم";
+    public string ExpiryLabel { get; set; } = "صالح 24 ساعة";
 }
 
 /// <summary>
-/// Persists application settings and upload history in %AppData%\nbrs.Drop\ with DPAPI key encryption.
+/// Persists application settings and upload history in %AppData%\nbrs.Drop\ with URL-bound DPAPI key encryption.
 /// </summary>
 public static class SettingsService
 {
@@ -80,6 +84,47 @@ public static class SettingsService
 
     public static AppSettings Current => _cachedSettings ??= LoadSettings();
     public static IReadOnlyList<UploadHistoryItem> History => _cachedHistory ??= LoadHistory();
+
+    public static string NormalizeProjectUrl(string? projectUrl, bool validateHttps = false)
+    {
+        var normalized = (projectUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return string.Empty;
+        }
+
+        if (normalized.EndsWith("/storage/v1", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized[..^"/storage/v1".Length].TrimEnd('/');
+        }
+
+        if (validateHttps)
+        {
+            if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(uri.Host))
+            {
+                throw new InvalidOperationException("يجب أن يبدأ رابط Project URL ببروتوكول https:// الصالح.");
+            }
+        }
+
+        return normalized;
+    }
+
+    public static bool UrlsMatch(string? urlA, string? urlB)
+    {
+        var normA = NormalizeProjectUrl(urlA);
+        var normB = NormalizeProjectUrl(urlB);
+        return !string.IsNullOrEmpty(normA) &&
+               string.Equals(normA, normB, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool CanReuseSavedApiKeyForUrl(string? candidateProjectUrl)
+    {
+        var supa = Current.Supabase;
+        return !string.IsNullOrWhiteSpace(supa.EncryptedApiKey) &&
+               UrlsMatch(candidateProjectUrl, supa.ApiKeyProjectUrl);
+    }
 
     public static void SaveAll()
     {
@@ -121,30 +166,52 @@ public static class SettingsService
 
     public static void SaveSupabaseSettings(string projectUrl, string bucketName, string plainApiKey, string defaultLinkExpiry)
     {
-        var normalizedUrl = projectUrl.Trim().TrimEnd('/');
-        if (!string.IsNullOrWhiteSpace(normalizedUrl))
-        {
-            if (normalizedUrl.EndsWith("/storage/v1", StringComparison.OrdinalIgnoreCase))
-            {
-                normalizedUrl = normalizedUrl[..^"/storage/v1".Length].TrimEnd('/');
-            }
+        var normalizedUrl = NormalizeProjectUrl(projectUrl, validateHttps: !string.IsNullOrWhiteSpace(projectUrl));
+        var trimmedKey = (plainApiKey ?? string.Empty).Trim();
+        var normalizedExpiry = NormalizeExpiry(defaultLinkExpiry);
+        var supa = Current.Supabase;
 
-            if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var uri) ||
-                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("يجب أن يبدأ رابط Project URL ببروتوكول https:// الصالح.");
-            }
+        if (string.IsNullOrWhiteSpace(normalizedUrl))
+        {
+            supa.ProjectUrl = string.Empty;
+            supa.BucketName = bucketName.Trim();
+            supa.DefaultLinkExpiry = normalizedExpiry;
+            supa.EncryptedApiKey = string.Empty;
+            supa.ApiKeyProjectUrl = string.Empty;
+            SaveAll();
+            return;
         }
 
-        var settings = Current;
-        settings.Supabase.ProjectUrl = normalizedUrl;
-        settings.Supabase.BucketName = bucketName.Trim();
-        settings.Supabase.DefaultLinkExpiry = defaultLinkExpiry;
-
-        if (!string.IsNullOrEmpty(plainApiKey))
+        if (string.IsNullOrEmpty(trimmedKey))
         {
-            settings.Supabase.EncryptedApiKey = EncryptWithDpapi(plainApiKey.Trim());
+            if (string.IsNullOrWhiteSpace(supa.EncryptedApiKey) || !UrlsMatch(normalizedUrl, supa.ApiKeyProjectUrl))
+            {
+                var hasPreviousProject = !string.IsNullOrWhiteSpace(supa.ProjectUrl) || !string.IsNullOrWhiteSpace(supa.ApiKeyProjectUrl);
+                throw new InvalidOperationException(
+                    hasPreviousProject
+                        ? "تم تغيير رابط المشروع (Project URL)؛ يرجى إدخال مفتاح الـ API الخاص بالمشروع الجديد."
+                        : "يرجى إدخال مفتاح الـ API الخاص بمشروع Supabase.");
+            }
+
+            // Re-bind with URL entropy if migrating a legacy key for the exact same project URL
+            var existingPlain = DecryptInternal(supa.EncryptedApiKey, normalizedUrl);
+            if (string.IsNullOrEmpty(existingPlain))
+            {
+                throw new InvalidOperationException("تعذر قراءة المفتاح المحفوظ؛ يرجى إعادة إدخال مفتاح الـ API.");
+            }
+
+            supa.EncryptedApiKey = EncryptWithDpapi(existingPlain, normalizedUrl);
+            supa.ApiKeyProjectUrl = normalizedUrl;
         }
+        else
+        {
+            supa.EncryptedApiKey = EncryptWithDpapi(trimmedKey, normalizedUrl);
+            supa.ApiKeyProjectUrl = normalizedUrl;
+        }
+
+        supa.ProjectUrl = normalizedUrl;
+        supa.BucketName = bucketName.Trim();
+        supa.DefaultLinkExpiry = normalizedExpiry;
 
         SaveAll();
     }
@@ -188,19 +255,118 @@ public static class SettingsService
         }
     }
 
-    public static string GetDecryptedApiKey()
+    public static string GetDecryptedApiKey(string? targetProjectUrl = null)
     {
-        var encrypted = Current.Supabase.EncryptedApiKey;
-        if (string.IsNullOrWhiteSpace(encrypted))
+        var supa = Current.Supabase;
+        if (string.IsNullOrWhiteSpace(supa.EncryptedApiKey))
         {
             return string.Empty;
         }
 
+        var effectiveTargetUrl = string.IsNullOrWhiteSpace(targetProjectUrl)
+            ? NormalizeProjectUrl(supa.ProjectUrl)
+            : NormalizeProjectUrl(targetProjectUrl);
+
+        if (string.IsNullOrEmpty(effectiveTargetUrl) || !UrlsMatch(effectiveTargetUrl, supa.ApiKeyProjectUrl))
+        {
+            return string.Empty;
+        }
+
+        return DecryptInternal(supa.EncryptedApiKey, supa.ApiKeyProjectUrl);
+    }
+
+    public static void AddUploadHistory(UploadHistoryItem item)
+    {
+        lock (FileIoLock)
+        {
+            var history = _cachedHistory ??= LoadHistory();
+            history.RemoveAll(h => h.Id == item.Id);
+            history.Insert(0, item);
+            if (history.Count > MaxHistoryItems)
+            {
+                history.RemoveRange(MaxHistoryItems, history.Count - MaxHistoryItems);
+            }
+
+            WriteAtomic(HistoryPath, JsonSerializer.Serialize(history, JsonOptions));
+        }
+    }
+
+    public static void UpdateUploadHistory(UploadHistoryItem item)
+    {
+        lock (FileIoLock)
+        {
+            var history = _cachedHistory ??= LoadHistory();
+            var idx = history.FindIndex(h => h.Id == item.Id);
+            if (idx >= 0)
+            {
+                history[idx] = item;
+            }
+            else
+            {
+                history.Insert(0, item);
+                if (history.Count > MaxHistoryItems)
+                {
+                    history.RemoveRange(MaxHistoryItems, history.Count - MaxHistoryItems);
+                }
+            }
+
+            WriteAtomic(HistoryPath, JsonSerializer.Serialize(history, JsonOptions));
+        }
+    }
+
+    public static void RemoveUploadHistory(string id)
+    {
+        lock (FileIoLock)
+        {
+            var history = _cachedHistory ??= LoadHistory();
+            history.RemoveAll(h => h.Id == id);
+            WriteAtomic(HistoryPath, JsonSerializer.Serialize(history, JsonOptions));
+        }
+    }
+
+    private static string NormalizeExpiry(string? expiry) =>
+        expiry switch
+        {
+            "Public" => "Public",
+            "7d" => "7d",
+            _ => "24h"
+        };
+
+    private static byte[] GetUrlEntropy(string normalizedProjectUrl) =>
+        Encoding.UTF8.GetBytes(NormalizeProjectUrl(normalizedProjectUrl).ToLowerInvariant());
+
+    private static string EncryptWithDpapi(string plainText, string boundProjectUrl)
+    {
+        var plainBytes = Encoding.UTF8.GetBytes(plainText);
+        var entropy = GetUrlEntropy(boundProjectUrl);
+        try
+        {
+            var protectedBytes = ProtectedData.Protect(plainBytes, entropy, DataProtectionScope.CurrentUser);
+            return Convert.ToBase64String(protectedBytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plainBytes);
+        }
+    }
+
+    private static string DecryptInternal(string encryptedBase64, string boundProjectUrl)
+    {
         byte[]? plainBytes = null;
         try
         {
-            var encryptedBytes = Convert.FromBase64String(encrypted);
-            plainBytes = ProtectedData.Unprotect(encryptedBytes, null, DataProtectionScope.CurrentUser);
+            var encryptedBytes = Convert.FromBase64String(encryptedBase64);
+            var entropy = GetUrlEntropy(boundProjectUrl);
+            try
+            {
+                plainBytes = ProtectedData.Unprotect(encryptedBytes, entropy, DataProtectionScope.CurrentUser);
+            }
+            catch (CryptographicException)
+            {
+                // Backward-compatible fallback for keys saved prior to URL-entropy binding on the same ProjectUrl
+                plainBytes = ProtectedData.Unprotect(encryptedBytes, null, DataProtectionScope.CurrentUser);
+            }
+
             return Encoding.UTF8.GetString(plainBytes);
         }
         catch
@@ -216,39 +382,6 @@ public static class SettingsService
         }
     }
 
-    public static void AddUploadHistory(UploadHistoryItem item)
-    {
-        var history = _cachedHistory ??= LoadHistory();
-        history.Insert(0, item);
-        if (history.Count > MaxHistoryItems)
-        {
-            history.RemoveRange(MaxHistoryItems, history.Count - MaxHistoryItems);
-        }
-
-        SaveHistory(history);
-    }
-
-    public static void RemoveUploadHistory(string id)
-    {
-        var history = _cachedHistory ??= LoadHistory();
-        history.RemoveAll(h => h.Id == id);
-        SaveHistory(history);
-    }
-
-    private static string EncryptWithDpapi(string plainText)
-    {
-        var plainBytes = Encoding.UTF8.GetBytes(plainText);
-        try
-        {
-            var protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
-            return Convert.ToBase64String(protectedBytes);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(plainBytes);
-        }
-    }
-
     private static AppSettings LoadSettings()
     {
         try
@@ -256,7 +389,23 @@ public static class SettingsService
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath, Encoding.UTF8);
-                return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                loaded.Supabase.ProjectUrl = NormalizeProjectUrl(loaded.Supabase.ProjectUrl);
+                loaded.Supabase.DefaultLinkExpiry = NormalizeExpiry(loaded.Supabase.DefaultLinkExpiry);
+
+                // Migrate legacy settings that did not yet persist ApiKeyProjectUrl
+                if (!string.IsNullOrWhiteSpace(loaded.Supabase.EncryptedApiKey) &&
+                    string.IsNullOrWhiteSpace(loaded.Supabase.ApiKeyProjectUrl) &&
+                    !string.IsNullOrWhiteSpace(loaded.Supabase.ProjectUrl))
+                {
+                    loaded.Supabase.ApiKeyProjectUrl = loaded.Supabase.ProjectUrl;
+                }
+                else
+                {
+                    loaded.Supabase.ApiKeyProjectUrl = NormalizeProjectUrl(loaded.Supabase.ApiKeyProjectUrl);
+                }
+
+                return loaded;
             }
         }
         catch
@@ -283,14 +432,6 @@ public static class SettingsService
         }
 
         return new List<UploadHistoryItem>();
-    }
-
-    private static void SaveHistory(List<UploadHistoryItem> history)
-    {
-        lock (FileIoLock)
-        {
-            WriteAtomic(HistoryPath, JsonSerializer.Serialize(history, JsonOptions));
-        }
     }
 
     private static void WriteAtomic(string targetPath, string content)

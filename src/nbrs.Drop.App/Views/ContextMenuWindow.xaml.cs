@@ -14,9 +14,16 @@ public partial class ContextMenuWindow : Window
 {
     public sealed record ShelfDisplayItem(string FullPath, string FileName);
 
+    private static readonly EnumerationOptions SafeTopDirectoryOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
+    };
+
     private readonly HoldShelfService _holdShelf;
     private readonly UndoService _undoService;
-    private readonly Action<DroppedContext> _onOpenPdfSplit;
+    private readonly Action<DroppedContext, bool> _onOpenPdfSplit;
     private readonly Action<IReadOnlyList<string>> _onOpenPdfMerge;
     private readonly Action<IReadOnlyList<string>> _onOpenBatchRename;
     private readonly Action<string> _onOpenPdfOrganize;
@@ -47,7 +54,7 @@ public partial class ContextMenuWindow : Window
         UndoService undoService,
         string? readyOutputPath,
         string? readySavingsSummary,
-        Action<DroppedContext> onOpenPdfSplit,
+        Action<DroppedContext, bool> onOpenPdfSplit,
         Action<IReadOnlyList<string>> onOpenPdfMerge,
         Action<IReadOnlyList<string>> onOpenBatchRename,
         Action<string> onOpenPdfOrganize,
@@ -299,9 +306,11 @@ public partial class ContextMenuWindow : Window
 
     private void SplitPdfButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
+        var autoZip = AutoZipToggle.IsChecked == true;
         _isClosing = true;
         Close();
-        _onOpenPdfSplit(_context);
+        _onOpenPdfSplit(_context, autoZip);
     }
 
     private async void InstantMerge_Click(object sender, RoutedEventArgs e) =>
@@ -312,6 +321,7 @@ public partial class ContextMenuWindow : Window
 
     private void ReorderMerge_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         _isClosing = true;
         Close();
         _onOpenPdfMerge(_context.FilePaths.ToList());
@@ -325,6 +335,7 @@ public partial class ContextMenuWindow : Window
 
     private void BatchRename_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         _isClosing = true;
         Close();
         _onOpenBatchRename(_context.FilePaths.ToList());
@@ -332,6 +343,7 @@ public partial class ContextMenuWindow : Window
 
     private void ShelfRename_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         _isClosing = true;
         Close();
         _onOpenBatchRename(_holdShelf.Items.ToList());
@@ -339,8 +351,10 @@ public partial class ContextMenuWindow : Window
 
     private async Task RunMergeAsync(List<string> files)
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ دمج ملفات الـ PDF عبر QPDF...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -353,12 +367,18 @@ public partial class ContextMenuWindow : Window
         {
             ShowNotice($"تعذر الدمج: {ex.Message}");
         }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async Task RunZipAsync(List<string> files)
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ ضغط الملفات في أرشيف ZIP...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -370,6 +390,10 @@ public partial class ContextMenuWindow : Window
         catch (Exception ex)
         {
             ShowNotice($"تعذر الضغط: {ex.Message}");
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -476,7 +500,12 @@ public partial class ContextMenuWindow : Window
         {
             try
             {
-                return Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
+                if ((File.GetAttributes(folderPath) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return false;
+                }
+
+                return Directory.EnumerateFiles(folderPath, "*", SafeTopDirectoryOptions)
                     .Any(f => IsPdfOrImageFile(Path.GetExtension(f)));
             }
             catch
@@ -551,12 +580,14 @@ public partial class ContextMenuWindow : Window
 
     private async void CompressLevel_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         var level = (sender as FrameworkElement)?.Tag?.ToString() ?? "Medium";
         var beforeSize = new FileInfo(pdfPath).Length;
 
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ ضغط ملف الـ PDF عبر QPDF...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -571,10 +602,15 @@ public partial class ContextMenuWindow : Window
         {
             ShowNotice($"حدث خطأ: {ex.Message}");
         }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async void ExportImages_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         var format = (sender as FrameworkElement)?.Tag?.ToString() ?? "jpg";
         var autoZip = AutoZipToggle.IsChecked == true;
@@ -583,6 +619,7 @@ public partial class ContextMenuWindow : Window
 
         try
         {
+            SetBusy(true);
             ShowNotice($"جارٍ تصدير الصفحات كـ {format.ToUpperInvariant()}...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -606,6 +643,10 @@ public partial class ContextMenuWindow : Window
         {
             ShowNotice($"فشل التصدير: {ex.Message}");
         }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private void OpenExportFolder_Click(object sender, RoutedEventArgs e)
@@ -619,6 +660,7 @@ public partial class ContextMenuWindow : Window
 
     private void OrganizePages_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         _isClosing = true;
         Close();
@@ -639,6 +681,7 @@ public partial class ContextMenuWindow : Window
 
     private void SecurityPdf_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         _isClosing = true;
         Close();
@@ -647,6 +690,7 @@ public partial class ContextMenuWindow : Window
 
     private void WatermarkPdf_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         if (!TryGetRealPdfPath(out var pdfPath)) return;
         _isClosing = true;
         Close();
@@ -678,6 +722,7 @@ public partial class ContextMenuWindow : Window
 
     private void ScanToPdf_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         _isClosing = true;
         Close();
         _onOpenImageScan(_context.FilePaths.ToList());
@@ -740,8 +785,10 @@ public partial class ContextMenuWindow : Window
 
     private async Task RunResizeWithSavingsAsync(string status, Func<PdfWorkerClient, Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)>> action)
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             var beforeBytes = _context.FilePaths.Where(File.Exists).Sum(p => new FileInfo(p).Length);
             ShowNotice(status);
             await using var worker = new PdfWorkerClient();
@@ -778,6 +825,10 @@ public partial class ContextMenuWindow : Window
         {
             ShowNotice($"حدث خطأ: {ex.Message}");
         }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private static string FormatSavingsReport(long beforeBytes, long afterBytes)
@@ -807,8 +858,10 @@ public partial class ContextMenuWindow : Window
 
     private async Task RunImageBatchWorkerAsync(string status, Func<PdfWorkerClient, Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)>> action)
     {
+        if (_isBusy) return;
         try
         {
+            SetBusy(true);
             var beforeBytes = _context.FilePaths.Where(File.Exists).Sum(p => new FileInfo(p).Length);
             ShowNotice(status);
             await using var worker = new PdfWorkerClient();
@@ -840,6 +893,10 @@ public partial class ContextMenuWindow : Window
         catch (Exception ex)
         {
             ShowNotice($"حدث خطأ: {ex.Message}");
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -893,10 +950,12 @@ public partial class ContextMenuWindow : Window
 
     private async void SortFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
         var mode = (sender as FrameworkElement)?.Tag?.ToString() ?? "Type";
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ تصنيف وترتيب ملفات المجلد...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -910,9 +969,19 @@ public partial class ContextMenuWindow : Window
             UndoButton.Visibility = _undoService.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
+        catch (WorkerOperationException wex) when (wex.MovedFiles.Count > 0)
+        {
+            _undoService.Record("التصنيف التلقائي", wex.MovedFiles, folder);
+            _lastExportFolder = folder;
+            ShowUndoNotice($"توقف التصنيف بعد نقل {wex.MovedFiles.Count} ملفات ({wex.Message}) — يمكنك التراجع.");
+        }
         catch (Exception ex)
         {
             ShowNotice($"فشل التصنيف: {ex.Message}");
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
@@ -924,10 +993,24 @@ public partial class ContextMenuWindow : Window
 
     private async void RenameFolderFiles_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
         if (!Directory.Exists(folder)) return;
 
-        var files = await Task.Run(() => Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly).ToList());
+        List<string> files;
+        try
+        {
+            SetBusy(true);
+            files = await Task.Run(() =>
+                (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0
+                    ? new List<string>()
+                    : Directory.EnumerateFiles(folder, "*", SafeTopDirectoryOptions).ToList());
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
         if (files.Count == 0)
         {
             ShowNotice("المجلد لا يحتوي على ملفات مباشرة.");
@@ -941,9 +1024,11 @@ public partial class ContextMenuWindow : Window
 
     private async void FlattenFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy) return;
         var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
         try
         {
+            SetBusy(true);
             ShowNotice("جارٍ تسطيح المجلد وحذف الفارغة...");
             await using var worker = new PdfWorkerClient();
             worker.Start();
@@ -957,14 +1042,25 @@ public partial class ContextMenuWindow : Window
             UndoButton.Visibility = _undoService.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
+        catch (WorkerOperationException wex) when (wex.MovedFiles.Count > 0)
+        {
+            _undoService.Record("تسطيح المجلد", wex.MovedFiles, folder);
+            _lastExportFolder = folder;
+            ShowUndoNotice($"توقف التسطيح بعد نقل {wex.MovedFiles.Count} ملفات ({wex.Message}) — يمكنك التراجع.");
+        }
         catch (Exception ex)
         {
             ShowNotice($"فشل التسطيح: {ex.Message}");
+        }
+        finally
+        {
+            SetBusy(false);
         }
     }
 
     private void CleanDuplicates_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         var folder = _context.FilePaths.FirstOrDefault() ?? string.Empty;
         if (!Directory.Exists(folder)) return;
 
@@ -1002,6 +1098,7 @@ public partial class ContextMenuWindow : Window
 
     private void OpenSettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isBusy || _isClosing) return;
         _isClosing = true;
         Close();
         _onOpenSettings();
@@ -1039,15 +1136,37 @@ public partial class ContextMenuWindow : Window
                 fileToUpload = await worker.CreateZipAsync(paths, tempZip);
             }
 
-            var item = await SupabaseStorageService.UploadFileAsync(fileToUpload);
+            UploadHistoryItem item;
+            try
+            {
+                item = await SupabaseStorageService.UploadFileAsync(fileToUpload);
+            }
+            catch (SupabaseLinkGenerationException linkEx)
+            {
+                _lastShareUrl = null;
+                ShowNotice(linkEx.Message);
+                return;
+            }
+
             _lastShareUrl = item.ShareUrl;
-            Clipboard.SetText(item.ShareUrl);
+            var copiedToClipboard = false;
+            try
+            {
+                Clipboard.SetText(item.ShareUrl);
+                copiedToClipboard = true;
+            }
+            catch
+            {
+                // Separate clipboard lock error from upload success
+            }
 
             OpenExportFolderButton.Visibility = Visibility.Collapsed;
             UndoButton.Visibility = Visibility.Collapsed;
             OpenShareUrlButton.Visibility = Visibility.Visible;
             CopyShareUrlAgainButton.Visibility = Visibility.Visible;
-            PreviewNoticeText.Text = $"تم الرفع ونسخ الرابط ({item.ExpiryLabel}) بنجاح.";
+            PreviewNoticeText.Text = copiedToClipboard
+                ? $"تم الرفع ونسخ الرابط ({item.ExpiryLabel}) بنجاح."
+                : $"تم رفع الملف بنجاح ({item.ExpiryLabel})، لكن تعذر نسخ الرابط للحافظة تلقائياً. اضغط «نسخ الرابط» للمحاولة مجدداً.";
             PreviewNoticeBorder.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
@@ -1079,8 +1198,15 @@ public partial class ContextMenuWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(_lastShareUrl))
         {
-            Clipboard.SetText(_lastShareUrl);
-            PreviewNoticeText.Text = "تم نسخ الرابط إلى الحافظة مرة أخرى.";
+            try
+            {
+                Clipboard.SetText(_lastShareUrl);
+                PreviewNoticeText.Text = "تم نسخ الرابط إلى الحافظة مرة أخرى.";
+            }
+            catch
+            {
+                PreviewNoticeText.Text = "تعذر النسخ إلى الحافظة حالياً، يرجى المحاولة مرة أخرى.";
+            }
         }
     }
 

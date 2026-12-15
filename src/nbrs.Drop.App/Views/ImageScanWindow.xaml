@@ -69,7 +69,8 @@
                                Margin="0,0,12,0"
                                Click="NextImage_Click" />
 
-                    <ui:Button Appearance="Secondary"
+                    <ui:Button x:Name="RotateBtn"
+                               Appearance="Secondary"
                                Icon="{ui:SymbolIcon ArrowRotateClockwise20}"
                                Content="تدوير 90°"
                                Padding="11,7"

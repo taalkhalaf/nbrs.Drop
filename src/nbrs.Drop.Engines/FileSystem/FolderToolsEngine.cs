@@ -13,11 +13,6 @@ namespace nbrs.Drop.Engines.FileSystem;
 public static class FolderToolsEngine
 {
     private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp" };
-    private static readonly EnumerationOptions SafeRecurseOptions = new()
-    {
-        IgnoreInaccessible = true,
-        RecurseSubdirectories = true
-    };
 
     public static string ZipFolder(string folderPath, string? password = null, string? outputZipPath = null, string? customOutputDirectory = null)
     {
@@ -26,66 +21,102 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
+        if (SafeFileSystemEnumerator.IsReparsePoint(folderPath))
+        {
+            throw new InvalidOperationException("لا يُسمح بضغط الروابط الرمزية أو نقاط إعادة التحليل.");
+        }
+
         if (string.IsNullOrEmpty(password))
         {
             return ZipArchiveEngine.CreateZip(new[] { folderPath }, outputZipPath, customOutputDirectory);
         }
 
-        var trimmed = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var trimmed = Path.GetFullPath(folderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var parentDir = OutputDirectoryHelper.Resolve(trimmed, customOutputDirectory);
         var folderName = Path.GetFileName(trimmed);
         if (string.IsNullOrWhiteSpace(folderName))
         {
             folderName = "archive";
         }
-        var targetZip = string.IsNullOrWhiteSpace(outputZipPath)
+
+        var resolvedTarget = string.IsNullOrWhiteSpace(outputZipPath)
             ? ResolveUniqueFilePath(parentDir, folderName, ".zip")
             : outputZipPath;
+        var targetZip = Path.GetFullPath(resolvedTarget);
+
+        if (File.Exists(targetZip) || Directory.Exists(targetZip))
+        {
+            throw new IOException($"الملف الهدف موجود مسبقاً ولا يمكن استبداله: {targetZip}");
+        }
+
+        var targetDir = Path.GetDirectoryName(targetZip);
+        if (!string.IsNullOrEmpty(targetDir))
+        {
+            Directory.CreateDirectory(targetDir);
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "nbrs.Drop");
+        Directory.CreateDirectory(tempDir);
+        var tempZipPath = Path.Combine(tempDir, $"nbrs_ezip_{Guid.NewGuid():N}.tmp");
 
         var entryCount = 0;
         try
         {
-            using var fs = File.Create(targetZip);
-            using var zipStream = new ZipOutputStream(fs);
-            zipStream.SetLevel(6);
-            zipStream.Password = password;
-
-            foreach (var file in Directory.EnumerateFiles(trimmed, "*", SafeRecurseOptions))
             {
-                if (string.Equals(file, targetZip, StringComparison.OrdinalIgnoreCase))
+                using var fs = new FileStream(tempZipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var zipStream = new ZipOutputStream(fs) { IsStreamOwner = true };
+                zipStream.SetLevel(6);
+                zipStream.Password = password;
+
+                foreach (var file in SafeFileSystemEnumerator.EnumerateFiles(trimmed, recursive: true))
                 {
-                    continue;
+                    if (string.Equals(file, targetZip, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(file, tempZipPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var relPath = Path.GetRelativePath(trimmed, file).Replace('\\', '/');
+                    var info = new FileInfo(file);
+                    var entry = new ZipEntry(relPath)
+                    {
+                        DateTime = info.LastWriteTime,
+                        Size = info.Length,
+                        AESKeySize = 256
+                    };
+                    zipStream.PutNextEntry(entry);
+
+                    using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    input.CopyTo(zipStream);
+                    zipStream.CloseEntry();
+                    entryCount++;
                 }
 
-                var relPath = Path.GetRelativePath(trimmed, file).Replace('\\', '/');
-                var info = new FileInfo(file);
-                var entry = new ZipEntry(relPath)
-                {
-                    DateTime = info.LastWriteTime,
-                    Size = info.Length,
-                    AESKeySize = 256
-                };
-                zipStream.PutNextEntry(entry);
-
-                using var input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                input.CopyTo(zipStream);
-                zipStream.CloseEntry();
-                entryCount++;
+                zipStream.Close();
             }
-
-            zipStream.IsStreamOwner = true;
-            zipStream.Close();
 
             if (entryCount == 0)
             {
                 throw new InvalidOperationException("المجلد فارغ ولا يحتوي على ملفات للضغط.");
             }
 
+            File.Move(tempZipPath, targetZip, overwrite: false);
             return targetZip;
         }
         catch
         {
-            try { if (File.Exists(targetZip)) File.Delete(targetZip); } catch { }
+            try
+            {
+                if (File.Exists(tempZipPath))
+                {
+                    File.Delete(tempZipPath);
+                }
+            }
+            catch
+            {
+                // Ignore temp cleanup failure
+            }
+
             throw;
         }
     }
@@ -97,45 +128,42 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var files = Directory.GetFiles(folderPath, "*", SearchOption.TopDirectoryOnly);
-        var moves = new List<FileMoveRecord>(files.Length);
+        var normalizedRoot = Path.GetFullPath(folderPath);
+        var files = SafeFileSystemEnumerator.EnumerateFiles(normalizedRoot, recursive: false).ToList();
+        var moves = new List<FileMoveRecord>(files.Count);
 
-        foreach (var file in files)
+        try
         {
-            string subFolder;
-            if (string.Equals(mode, "Date", StringComparison.OrdinalIgnoreCase))
+            foreach (var file in files)
             {
-                var dt = File.GetLastWriteTime(file);
-                subFolder = Path.Combine(dt.ToString("yyyy"), dt.ToString("MM"));
-            }
-            else
-            {
-                subFolder = ClassifyExtension(Path.GetExtension(file));
-            }
+                string subFolder;
+                if (string.Equals(mode, "Date", StringComparison.OrdinalIgnoreCase))
+                {
+                    var dt = File.GetLastWriteTime(file);
+                    subFolder = Path.Combine(dt.ToString("yyyy"), dt.ToString("MM"));
+                }
+                else
+                {
+                    subFolder = ClassifyExtension(Path.GetExtension(file));
+                }
 
-            var targetDir = Path.Combine(folderPath, subFolder);
-            Directory.CreateDirectory(targetDir);
+                var targetDir = Path.Combine(normalizedRoot, subFolder);
+                Directory.CreateDirectory(targetDir);
 
-            var baseName = Path.GetFileNameWithoutExtension(file);
-            var ext = Path.GetExtension(file);
-            var targetPath = ResolveUniqueFilePath(targetDir, baseName, ext);
+                var baseName = Path.GetFileNameWithoutExtension(file);
+                var ext = Path.GetExtension(file);
+                var targetPath = ResolveUniqueFilePath(targetDir, baseName, ext);
 
-            try
-            {
                 File.Move(file, targetPath);
                 moves.Add(new FileMoveRecord(file, targetPath));
             }
-            catch (IOException)
-            {
-                // Skip locked files without aborting remaining moves
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Skip inaccessible files
-            }
-        }
 
-        return moves;
+            return moves;
+        }
+        catch (Exception ex)
+        {
+            throw new FolderOperationException($"تعذر إكمال تصنيف المجلد: {ex.Message}", moves, ex);
+        }
     }
 
     public static string MergeFolderToPdf(string folderPath, string? outputPdfPath = null, string? customOutputDirectory = null)
@@ -145,7 +173,7 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var mediaFiles = Directory.EnumerateFiles(folderPath, "*", SearchOption.TopDirectoryOnly)
+        var mediaFiles = SafeFileSystemEnumerator.EnumerateFiles(folderPath, recursive: false)
             .Where(f => IsPdfOrImage(Path.GetExtension(f)))
             .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -215,33 +243,36 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var nestedFiles = Directory.EnumerateFiles(folderPath, "*", SafeRecurseOptions)
-            .Where(f => !string.Equals(Path.GetDirectoryName(f), folderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+        var normalizedRoot = Path.GetFullPath(folderPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        var nestedFiles = SafeFileSystemEnumerator.EnumerateFiles(normalizedRoot, recursive: true)
+            .Where(f => !string.Equals(
+                Path.GetDirectoryName(f)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                normalizedRoot,
+                StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         var moves = new List<FileMoveRecord>(nestedFiles.Count);
-        foreach (var file in nestedFiles)
+        try
         {
-            var baseName = Path.GetFileNameWithoutExtension(file);
-            var ext = Path.GetExtension(file);
-            var targetPath = ResolveUniqueFilePath(folderPath, baseName, ext);
-            try
+            foreach (var file in nestedFiles)
             {
+                var baseName = Path.GetFileNameWithoutExtension(file);
+                var ext = Path.GetExtension(file);
+                var targetPath = ResolveUniqueFilePath(normalizedRoot, baseName, ext);
+
                 File.Move(file, targetPath);
                 moves.Add(new FileMoveRecord(file, targetPath));
             }
-            catch (IOException)
-            {
-                // Skip locked files
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Skip inaccessible files
-            }
-        }
 
-        DeleteEmptySubdirectories(folderPath);
-        return moves;
+            DeleteEmptySubdirectories(normalizedRoot);
+            return moves;
+        }
+        catch (Exception ex)
+        {
+            throw new FolderOperationException($"تعذر إكمال تسطيح المجلد: {ex.Message}", moves, ex);
+        }
     }
 
     public static (List<DuplicateGroupInfo> Groups, List<string> EmptyDirectories) ScanDuplicatesAndEmpty(string folderPath)
@@ -251,9 +282,9 @@ public static class FolderToolsEngine
             throw new DirectoryNotFoundException("المجلد غير موجود.");
         }
 
-        var sizeGroups = Directory.EnumerateFiles(folderPath, "*", SafeRecurseOptions)
+        var sizeGroups = SafeFileSystemEnumerator.EnumerateFiles(folderPath, recursive: true)
             .Select(f => new FileInfo(f))
-            .Where(fi => fi.Length > 0)
+            .Where(fi => fi.Exists && fi.Length > 0)
             .GroupBy(fi => fi.Length)
             .Where(g => g.Count() >= 2);
 
@@ -283,36 +314,125 @@ public static class FolderToolsEngine
             }
         }
 
-        var emptyDirs = Directory.EnumerateDirectories(folderPath, "*", SafeRecurseOptions)
-            .Where(d => !Directory.EnumerateFileSystemEntries(d).Any())
+        var emptyDirs = SafeFileSystemEnumerator.EnumerateDirectories(folderPath, recursive: true)
+            .Where(d => !SafeFileSystemEnumerator.IsReparsePoint(d) && !Directory.EnumerateFileSystemEntries(d).Any())
             .OrderByDescending(d => d.Length)
             .ToList();
 
         return (duplicateGroups, emptyDirs);
     }
 
-    public static int CleanDuplicatesAndEmpty(
-        IReadOnlyList<string> filesToRecycle,
+    public static (int RecycledFiles, int DeletedDirectories) CleanDuplicatesAndEmpty(
+        IReadOnlyList<DuplicateCleanGroup> groups,
         IReadOnlyList<string> emptyDirs)
     {
         var recycledCount = 0;
-        foreach (var file in filesToRecycle)
+        var allScheduledForRecycle = new HashSet<string>(
+            groups.SelectMany(g => g.FilesToRecycle ?? Enumerable.Empty<string>())
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(Path.GetFullPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        var processedCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var group in groups)
         {
-            if (File.Exists(file) && SendToRecycleBin(file))
+            if (string.IsNullOrWhiteSpace(group.KeeperFilePath) || group.FilesToRecycle is not { Count: > 0 })
             {
-                recycledCount++;
+                continue;
+            }
+
+            var keeperFull = Path.GetFullPath(group.KeeperFilePath);
+            if (allScheduledForRecycle.Contains(keeperFull))
+            {
+                continue;
+            }
+
+            foreach (var rawCandidate in group.FilesToRecycle)
+            {
+                if (string.IsNullOrWhiteSpace(rawCandidate))
+                {
+                    continue;
+                }
+
+                var candidateFull = Path.GetFullPath(rawCandidate);
+                if (string.Equals(candidateFull, keeperFull, StringComparison.OrdinalIgnoreCase) ||
+                    !processedCandidates.Add(candidateFull))
+                {
+                    continue;
+                }
+
+                if (!File.Exists(candidateFull) || SafeFileSystemEnumerator.IsReparsePoint(candidateFull))
+                {
+                    continue;
+                }
+
+                // Re-verify the chosen keeper file still exists and its SHA-256 matches right before recycling each duplicate
+                if (!File.Exists(keeperFull) || SafeFileSystemEnumerator.IsReparsePoint(keeperFull))
+                {
+                    break;
+                }
+
+                var keeperHash = TryComputeSha256(keeperFull);
+                if (string.IsNullOrEmpty(keeperHash))
+                {
+                    break;
+                }
+
+                if (!string.IsNullOrWhiteSpace(group.ExpectedSha256) &&
+                    !string.Equals(keeperHash, group.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                var candidateHash = TryComputeSha256(candidateFull);
+                if (string.IsNullOrEmpty(candidateHash) ||
+                    !string.Equals(keeperHash, candidateHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (SendToRecycleBin(candidateFull) && !File.Exists(candidateFull))
+                {
+                    recycledCount++;
+                }
             }
         }
 
-        foreach (var dir in emptyDirs.OrderByDescending(d => d.Length))
+        var deletedDirsCount = 0;
+        foreach (var dir in emptyDirs
+                     .Where(d => !string.IsNullOrWhiteSpace(d))
+                     .Select(Path.GetFullPath)
+                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                     .OrderByDescending(d => d.Length))
         {
-            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            try
             {
-                Directory.Delete(dir, recursive: false);
+                if (!Directory.Exists(dir) || SafeFileSystemEnumerator.IsReparsePoint(dir))
+                {
+                    continue;
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                    if (!Directory.Exists(dir))
+                    {
+                        deletedDirsCount++;
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // Skip locked or non-empty directory
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Skip inaccessible directory
             }
         }
 
-        return recycledCount;
+        return (recycledCount, deletedDirsCount);
     }
 
     private static string? TryComputeSha256(string filePath)
@@ -331,12 +451,25 @@ public static class FolderToolsEngine
 
     private static void DeleteEmptySubdirectories(string rootPath)
     {
-        foreach (var dir in Directory.EnumerateDirectories(rootPath, "*", SafeRecurseOptions)
+        foreach (var dir in SafeFileSystemEnumerator.EnumerateDirectories(rootPath, recursive: true)
                      .OrderByDescending(d => d.Length))
         {
-            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            try
             {
-                Directory.Delete(dir, recursive: false);
+                if (Directory.Exists(dir) &&
+                    !SafeFileSystemEnumerator.IsReparsePoint(dir) &&
+                    !Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                }
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup of empty directories
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of empty directories
             }
         }
     }
@@ -374,7 +507,7 @@ public static class FolderToolsEngine
     {
         var candidate = Path.Combine(directory, $"{baseName}{extension}");
         var counter = 2;
-        while (File.Exists(candidate))
+        while (File.Exists(candidate) || Directory.Exists(candidate))
         {
             candidate = Path.Combine(directory, $"{baseName} ({counter}){extension}");
             counter++;

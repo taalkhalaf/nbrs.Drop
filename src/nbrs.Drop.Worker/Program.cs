@@ -26,6 +26,7 @@ while (await Console.In.ReadLineAsync() is { } line)
 
     WorkerResponse response;
     var shouldExit = false;
+    var requestId = TryExtractRequestId(line);
 
     try
     {
@@ -35,25 +36,27 @@ while (await Console.In.ReadLineAsync() is { } line)
             continue;
         }
 
+        requestId = request.Id ?? string.Empty;
+
         switch (request.Command)
         {
             case "open_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath) || !File.Exists(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "ملف الـ PDF غير موجود.");
+                    response = WorkerResponse.Fail(requestId, "ملف الـ PDF غير موجود.");
                     break;
                 }
 
                 activePdfPath = request.FilePath;
                 var pageCount = thumbnailEngine.OpenDocument(activePdfPath);
-                response = WorkerResponse.Ok(request.Id, pageCount: pageCount);
+                response = WorkerResponse.Ok(requestId, pageCount: pageCount);
                 break;
 
             case "render_thumbnail":
                 var thumbBytes = thumbnailEngine.RenderPageThumbnailJpeg(request.PageIndex, request.MaxWidth);
                 var base64 = Convert.ToBase64String(thumbBytes);
                 response = WorkerResponse.Ok(
-                    request.Id,
+                    requestId,
                     pageIndex: request.PageIndex,
                     imageBase64: base64);
                 break;
@@ -65,7 +68,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.SplitPages is null ||
                     request.SplitPages.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "بيانات التقسيم غير مكتملة.");
+                    response = WorkerResponse.Fail(requestId, "بيانات التقسيم غير مكتملة.");
                     break;
                 }
 
@@ -74,36 +77,43 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.OutputDirectory,
                     request.SplitPages);
 
-                var splitZip = ApplyPostActionAutoZip(request, outputFiles, request.OutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: splitZip, outputDirectory: request.OutputDirectory, outputFiles: outputFiles);
+                var (splitZip, splitFinalFiles, splitFinalDir) = FinalizeBatchOutput(
+                    request,
+                    outputFiles,
+                    request.OutputDirectory);
+                response = WorkerResponse.Ok(
+                    requestId,
+                    outputFilePath: splitZip,
+                    outputDirectory: splitFinalDir,
+                    outputFiles: splitFinalFiles);
                 break;
 
             case "merge_pdfs":
                 if (request.InputFiles is null || request.InputFiles.Count < 2)
                 {
-                    response = WorkerResponse.Fail(request.Id, "يجب اختيار ملفي PDF على الأقل للدمج.");
+                    response = WorkerResponse.Fail(requestId, "يجب اختيار ملفي PDF على الأقل للدمج.");
                     break;
                 }
 
                 var mergedPath = PdfMergeEngine.Merge(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: mergedPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: mergedPath);
                 break;
 
             case "create_zip":
                 if (request.InputFiles is null || request.InputFiles.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد ملفات لضغطها.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد ملفات لضغطها.");
                     break;
                 }
 
                 var zipPath = ZipArchiveEngine.CreateZip(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: zipPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: zipPath);
                 break;
 
             case "compress_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
                     break;
                 }
 
@@ -112,13 +122,13 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.CompressionLevel ?? "Medium",
                     request.OutputFilePath,
                     request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: compressedPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: compressedPath);
                 break;
 
             case "pdf_to_images":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
                     break;
                 }
 
@@ -127,48 +137,52 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.ImageFormat ?? "jpg",
                     1650,
                     request.CustomOutputDirectory);
-                var imgZip = ApplyPostActionAutoZip(request, imgFiles, imgDir);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: imgZip, outputDirectory: imgDir, outputFiles: imgFiles);
+                var (imgZip, imgFinalFiles, imgFinalDir) = FinalizeBatchOutput(request, imgFiles, imgDir);
+                response = WorkerResponse.Ok(
+                    requestId,
+                    outputFilePath: imgZip,
+                    outputDirectory: imgFinalDir,
+                    outputFiles: imgFinalFiles);
                 break;
 
             case "organize_pdf":
                 var orgSource = !string.IsNullOrWhiteSpace(request.FilePath) ? request.FilePath : activePdfPath;
                 if (string.IsNullOrWhiteSpace(orgSource) || request.OrganizePages is null)
                 {
-                    response = WorkerResponse.Fail(request.Id, "بيانات تنظيم الصفحات غير مكتملة.");
+                    response = WorkerResponse.Fail(requestId, "بيانات تنظيم الصفحات غير مكتملة.");
                     break;
                 }
 
                 var organizedPath = PdfOrganizeEngine.Organize(orgSource, request.OrganizePages, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: organizedPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: organizedPath);
                 break;
 
             case "flatten_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
                     break;
                 }
 
                 var flattenedPath = PdfTransformEngine.Flatten(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: flattenedPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: flattenedPath);
                 break;
 
             case "grayscale_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
                     break;
                 }
 
                 var grayPath = PdfTransformEngine.ConvertToGrayscale(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: grayPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: grayPath);
                 break;
 
             case "security_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار ملف الـ PDF غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
                     break;
                 }
 
@@ -176,24 +190,24 @@ while (await Console.In.ReadLineAsync() is { } line)
                     ? PdfTransformEngine.Unlock(request.FilePath, request.Password ?? string.Empty, request.OutputFilePath, request.CustomOutputDirectory)
                     : PdfTransformEngine.Protect(request.FilePath, request.Password ?? string.Empty, request.OwnerPassword, request.OutputFilePath, request.CustomOutputDirectory);
 
-                response = WorkerResponse.Ok(request.Id, outputFilePath: secPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: secPath);
                 break;
 
             case "watermark_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath) || request.Watermark is null)
                 {
-                    response = WorkerResponse.Fail(request.Id, "بيانات العلامة المائية غير مكتملة.");
+                    response = WorkerResponse.Fail(requestId, "بيانات العلامة المائية غير مكتملة.");
                     break;
                 }
 
                 var wmPath = PdfWatermarkEngine.Apply(request.FilePath, request.Watermark, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: wmPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: wmPath);
                 break;
 
             case "convert_images":
                 if (request.InputFiles is null || request.InputFiles.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد صور للتحويل.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور للتحويل.");
                     break;
                 }
 
@@ -202,14 +216,14 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.ImageFormat ?? "jpg",
                     request.ImageQuality > 0 ? request.ImageQuality : 90,
                     request.CustomOutputDirectory);
-                var convZip = ApplyPostActionAutoZip(request, converted);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: convZip, outputFiles: converted);
+                var (convZip, convFinalFiles, _) = FinalizeBatchOutput(request, converted);
+                response = WorkerResponse.Ok(requestId, outputFilePath: convZip, outputFiles: convFinalFiles);
                 break;
 
             case "resize_images":
                 if (request.InputFiles is null || request.InputFiles.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد صور لتغيير أبعادها.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور لتغيير أبعادها.");
                     break;
                 }
 
@@ -220,130 +234,147 @@ while (await Console.In.ReadLineAsync() is { } line)
                     request.CustomHeight,
                     request.ImageQuality > 0 ? request.ImageQuality : 90,
                     request.CustomOutputDirectory);
-                var resizeZip = ApplyPostActionAutoZip(request, resized);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: resizeZip, outputFiles: resized);
+                var (resizeZip, resizeFinalFiles, _) = FinalizeBatchOutput(request, resized);
+                response = WorkerResponse.Ok(requestId, outputFilePath: resizeZip, outputFiles: resizeFinalFiles);
                 break;
 
             case "strip_exif":
                 if (request.InputFiles is null || request.InputFiles.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد صور لمسح بياناتها.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور لمسح بياناتها.");
                     break;
                 }
 
                 var stripped = ImageToolsEngine.StripExif(request.InputFiles, request.CustomOutputDirectory);
-                var stripZip = ApplyPostActionAutoZip(request, stripped);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: stripZip, outputFiles: stripped);
+                var (stripZip, stripFinalFiles, _) = FinalizeBatchOutput(request, stripped);
+                response = WorkerResponse.Ok(requestId, outputFilePath: stripZip, outputFiles: stripFinalFiles);
                 break;
 
             case "images_to_pdf":
                 if (request.InputFiles is null || request.InputFiles.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد صور للدمج.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور للدمج.");
                     break;
                 }
 
                 var imgPdfPath = ImageToolsEngine.ImagesToPdf(request.InputFiles, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: imgPdfPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: imgPdfPath);
                 break;
 
             case "preview_scan":
                 if (request.ScanPage is null)
                 {
-                    response = WorkerResponse.Fail(request.Id, "بيانات معاينة المسح غير مكتملة.");
+                    response = WorkerResponse.Fail(requestId, "بيانات معاينة المسح غير مكتملة.");
                     break;
                 }
 
                 var previewJpg = DocumentScanEngine.PreviewScanJpeg(request.ScanPage, request.MaxWidth);
-                response = WorkerResponse.Ok(request.Id, imageBase64: Convert.ToBase64String(previewJpg));
+                response = WorkerResponse.Ok(requestId, imageBase64: Convert.ToBase64String(previewJpg));
                 break;
 
             case "export_scan_pdf":
                 if (request.ScanPages is null || request.ScanPages.Count == 0)
                 {
-                    response = WorkerResponse.Fail(request.Id, "لا توجد صفحات للتصدير.");
+                    response = WorkerResponse.Fail(requestId, "لا توجد صفحات للتصدير.");
                     break;
                 }
 
                 var scanPdfPath = DocumentScanEngine.ExportToA4Pdf(request.ScanPages, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: scanPdfPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: scanPdfPath);
                 break;
 
             case "zip_folder":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار المجلد غير محدد.");
                     break;
                 }
 
                 var folderZipPath = FolderToolsEngine.ZipFolder(request.FilePath, request.Password, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: folderZipPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: folderZipPath);
                 break;
 
             case "sort_folder":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار المجلد غير محدد.");
                     break;
                 }
 
                 var sortMoves = FolderToolsEngine.SortFolder(request.FilePath, request.SortMode ?? "Type");
-                response = WorkerResponse.Ok(request.Id, pageCount: sortMoves.Count, movedFiles: sortMoves);
+                response = WorkerResponse.Ok(requestId, pageCount: sortMoves.Count, movedFiles: sortMoves);
                 break;
 
             case "merge_folder_pdf":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار المجلد غير محدد.");
                     break;
                 }
 
                 var folderPdfPath = FolderToolsEngine.MergeFolderToPdf(request.FilePath, request.OutputFilePath, request.CustomOutputDirectory);
-                response = WorkerResponse.Ok(request.Id, outputFilePath: folderPdfPath);
+                response = WorkerResponse.Ok(requestId, outputFilePath: folderPdfPath);
                 break;
 
             case "flatten_folder":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار المجلد غير محدد.");
                     break;
                 }
 
                 var flattenMoves = FolderToolsEngine.FlattenFolder(request.FilePath);
-                response = WorkerResponse.Ok(request.Id, pageCount: flattenMoves.Count, movedFiles: flattenMoves);
+                response = WorkerResponse.Ok(requestId, pageCount: flattenMoves.Count, movedFiles: flattenMoves);
                 break;
 
             case "scan_duplicates":
                 if (string.IsNullOrWhiteSpace(request.FilePath))
                 {
-                    response = WorkerResponse.Fail(request.Id, "مسار المجلد غير محدد.");
+                    response = WorkerResponse.Fail(requestId, "مسار المجلد غير محدد.");
                     break;
                 }
 
                 var (groups, emptyDirs) = FolderToolsEngine.ScanDuplicatesAndEmpty(request.FilePath);
-                response = WorkerResponse.Ok(request.Id, duplicateGroups: groups, emptyDirectories: emptyDirs);
+                response = WorkerResponse.Ok(requestId, duplicateGroups: groups, emptyDirectories: emptyDirs);
                 break;
 
             case "clean_duplicates":
-                var recycledCount = FolderToolsEngine.CleanDuplicatesAndEmpty(
-                    request.InputFiles ?? new List<string>(),
+                if (request.CleanGroups is not { Count: > 0 } && request.InputFiles is { Count: > 0 })
+                {
+                    response = WorkerResponse.Fail(requestId, "يلزم تحديد النسخة الأصلية المختارة للبقاء للتحقق من بصمتها قبل الحذف.");
+                    break;
+                }
+
+                var (recycledCount, deletedDirsCount) = FolderToolsEngine.CleanDuplicatesAndEmpty(
+                    request.CleanGroups ?? new List<DuplicateCleanGroup>(),
                     request.EmptyDirectories ?? new List<string>());
-                response = WorkerResponse.Ok(request.Id, pageCount: recycledCount);
+                response = WorkerResponse.Ok(
+                    requestId,
+                    pageCount: recycledCount,
+                    deletedDirectoriesCount: deletedDirsCount);
                 break;
 
             case "shutdown":
-                response = WorkerResponse.Ok(request.Id);
+                response = WorkerResponse.Ok(requestId);
                 shouldExit = true;
                 break;
 
             default:
-                response = WorkerResponse.Fail(request.Id, $"أمر غير معروف: {request.Command}");
+                response = WorkerResponse.Fail(requestId, $"أمر غير معروف: {request.Command}");
                 break;
         }
     }
+    catch (FolderOperationException fex)
+    {
+        response = WorkerResponse.Fail(
+            requestId,
+            fex.Message,
+            movedFiles: fex.MovedFiles,
+            pageCount: fex.MovedFiles.Count);
+    }
     catch (Exception ex)
     {
-        response = WorkerResponse.Fail(string.Empty, ex.Message);
+        response = WorkerResponse.Fail(requestId, ex.Message);
     }
 
     var json = JsonSerializer.Serialize(response, jsonOptions);
@@ -359,11 +390,46 @@ while (await Console.In.ReadLineAsync() is { } line)
 thumbnailEngine.Dispose();
 PdfThumbnailEngine.DestroyLibrary();
 
-static string? ApplyPostActionAutoZip(WorkerRequest request, IReadOnlyList<string> outputFiles, string? createdSubDir = null)
+static string TryExtractRequestId(string rawJson)
 {
-    if (!request.AutoZip || outputFiles.Count == 0)
+    try
     {
-        return null;
+        using var doc = JsonDocument.Parse(rawJson);
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "id", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    return prop.Value.GetString() ?? string.Empty;
+                }
+            }
+        }
+    }
+    catch
+    {
+        // Ignore malformed JSON; caller will receive empty ID only when JSON itself lacked a readable ID
+    }
+
+    return string.Empty;
+}
+
+static (string? ZipPath, List<string> FinalFiles, string? FinalDirectory) FinalizeBatchOutput(
+    WorkerRequest request,
+    IReadOnlyList<string> outputFiles,
+    string? createdSubDir = null)
+{
+    var existingOutputs = outputFiles
+        .Where(f => !string.IsNullOrWhiteSpace(f) && File.Exists(f))
+        .ToList();
+
+    if (!request.AutoZip || existingOutputs.Count == 0)
+    {
+        var nonZipDir = !string.IsNullOrWhiteSpace(createdSubDir) && Directory.Exists(createdSubDir)
+            ? createdSubDir
+            : null;
+        return (null, existingOutputs, nonZipDir);
     }
 
     string? desiredZipPath = null;
@@ -379,7 +445,7 @@ static string? ApplyPostActionAutoZip(WorkerRequest request, IReadOnlyList<strin
     }
     else
     {
-        var first = outputFiles[0];
+        var first = existingOutputs[0];
         var parent = Path.GetDirectoryName(first);
         var name = Path.GetFileNameWithoutExtension(first);
         if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(name))
@@ -388,46 +454,71 @@ static string? ApplyPostActionAutoZip(WorkerRequest request, IReadOnlyList<strin
         }
     }
 
-    var zipPath = ZipArchiveEngine.CreateZip(outputFiles, desiredZipPath);
-
-    if (request.DeleteIntermediateFiles)
+    var createdZip = ZipArchiveEngine.CreateZip(existingOutputs, desiredZipPath);
+    if (string.IsNullOrWhiteSpace(createdZip) || !File.Exists(createdZip))
     {
-        foreach (var f in outputFiles)
+        throw new IOException("تعذر التحقق من وجود ملف الـ ZIP الناتج.");
+    }
+
+    var verifiedZipPath = Path.GetFullPath(createdZip);
+
+    if (!request.DeleteIntermediateFiles)
+    {
+        var surviving = existingOutputs.Where(File.Exists).ToList();
+        var activeDir = !string.IsNullOrWhiteSpace(createdSubDir) && Directory.Exists(createdSubDir)
+            ? createdSubDir
+            : (createdSubDir is not null ? Path.GetDirectoryName(verifiedZipPath) : null);
+        return (verifiedZipPath, surviving, activeDir);
+    }
+
+    foreach (var f in existingOutputs)
+    {
+        try
         {
-            try
+            var full = Path.GetFullPath(f);
+            if (!string.Equals(full, verifiedZipPath, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
             {
-                if (File.Exists(f)) File.Delete(f);
-            }
-            catch
-            {
-                // Ignore cleanup error
+                File.Delete(full);
             }
         }
-
-        if (!string.IsNullOrWhiteSpace(createdSubDir) && Directory.Exists(createdSubDir))
+        catch
         {
-            try
-            {
-                if (!Directory.EnumerateFileSystemEntries(createdSubDir).Any())
-                {
-                    Directory.Delete(createdSubDir, recursive: false);
-                }
-            }
-            catch
-            {
-                // Ignore cleanup error
-            }
+            // Ignore cleanup error
         }
     }
 
-    return zipPath;
+    if (!string.IsNullOrWhiteSpace(createdSubDir) && Directory.Exists(createdSubDir))
+    {
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(createdSubDir).Any())
+            {
+                Directory.Delete(createdSubDir, recursive: false);
+            }
+        }
+        catch
+        {
+            // Ignore cleanup error
+        }
+    }
+
+    if (!File.Exists(verifiedZipPath))
+    {
+        throw new IOException("ملف الـ ZIP الناتج غير موجود بعد حذف الملفات الوسيطة.");
+    }
+
+    var finalDir = createdSubDir is null
+        ? null
+        : (Directory.Exists(createdSubDir) ? createdSubDir : Path.GetDirectoryName(verifiedZipPath));
+
+    return (verifiedZipPath, new List<string> { verifiedZipPath }, finalDir);
 }
 
 static string ResolveUniqueZipPath(string directory, string baseName)
 {
     var candidate = Path.Combine(directory, $"{baseName}.zip");
     var counter = 2;
-    while (File.Exists(candidate))
+    while (File.Exists(candidate) || Directory.Exists(candidate))
     {
         candidate = Path.Combine(directory, $"{baseName} ({counter}).zip");
         counter++;
