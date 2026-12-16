@@ -83,6 +83,34 @@ try {
 
     $zipItem = Get-Item -LiteralPath $zipPath
     Write-Host "Published portable ZIP: $($zipItem.FullName) ($([math]::Round($zipItem.Length / 1MB, 1)) MB)"
+
+    # Build traditional Windows Setup.exe via Inno Setup if available
+    $isccCandidates = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+        "${env:LocalAppData}\Programs\Inno Setup 6\ISCC.exe"
+    )
+    $isccPath = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $isccPath) {
+        $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+        if ($isccCmd) { $isccPath = $isccCmd.Source }
+    }
+
+    $issPath = Join-Path $PSScriptRoot "nbrs.Drop.iss"
+    if ($isccPath -and (Test-Path -LiteralPath $issPath)) {
+        $setupPath = Join-Path $releaseDir "nbrs.Drop-v$Version-win-x64-setup.exe"
+        $stagingSetup = Join-Path $releaseDir "_staging-nbrs.Drop-v$Version-$stageId-setup.exe"
+        & $isccPath "/DMyAppVersion=$Version" "/DSourceDir=$pubDir" "/DOutputDir=$releaseDir" "/F_staging-nbrs.Drop-v$Version-$stageId-setup" $issPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+        }
+        if (Test-Path -LiteralPath $setupPath) {
+            Remove-Item -LiteralPath $setupPath -Force
+        }
+        Move-Item -LiteralPath $stagingSetup -Destination $setupPath
+        $setupItem = Get-Item -LiteralPath $setupPath
+        Write-Host "Published Windows Setup: $($setupItem.FullName) ($([math]::Round($setupItem.Length / 1MB, 1)) MB)"
+    }
 }
 finally {
     if (Test-Path -LiteralPath $stagingDir) {

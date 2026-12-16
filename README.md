@@ -11,8 +11,10 @@
 
 ## طريقة التحميل والتشغيل (للمستخدمين)
 
-1. ادخل إلى صفحة الإصدارات ([**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)) وحمّل ملف الحزمة المحمولة `nbrs.Drop-vX.X.X-win-x64-portable.zip`.
-2. فك الضغط عن الملف في أي مجلد وشغّل **`nbrs.Drop.App.exe`** مباشرةً (نسخة مستقلة بالكامل؛ **دون الحاجة** لتثبيت `.NET` أو بناء الكود).
+ادخل إلى صفحة الإصدارات ([**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest)) واختر إحدى النسختين (كلاهما يدعم **التحديث التلقائي** دون الحاجة لتثبيت `.NET`):
+
+1. **ملف التثبيت التقليدي (موصى به):** حمّل **`nbrs.Drop-vX.X.X-win-x64-setup.exe`** وشغّله لتثبيت البرنامج في ويندوز مع اختصار في قائمة ابدأ وسطح المكتب.
+2. **النسخة المحمولة (بدون تثبيت):** حمّل **`nbrs.Drop-vX.X.X-win-x64-portable.zip`**، فك الضغط في أي مجلد، وشغّل **`nbrs.Drop.App.exe`** مباشرةً.
 
 ## الميزات المنجزة في الإصدار v1.0.0
 
@@ -77,8 +79,10 @@ A lightweight, offline-first Windows background utility built around a **Floatin
 
 ## Download & Run (For Users)
 
-1. Go to [**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest) and download `nbrs.Drop-vX.X.X-win-x64-portable.zip`.
-2. Extract the archive anywhere and run **`nbrs.Drop.App.exe`** directly (self-contained portable build — **no `.NET` installation or code compilation required**).
+Go to [**GitHub Releases**](https://github.com/taalkhalaf/nbrs.Drop/releases/latest) and choose either option (both support **auto-updates** and require **no `.NET` installation**):
+
+1. **Windows Installer (Recommended):** Download and run **`nbrs.Drop-vX.X.X-win-x64-setup.exe`** for standard installation with Start Menu and Desktop shortcuts.
+2. **Portable ZIP (No Install):** Download **`nbrs.Drop-vX.X.X-win-x64-portable.zip`**, extract anywhere, and run **`nbrs.Drop.App.exe`** directly.
 
 ## Key Features (v1.0.0)
 
