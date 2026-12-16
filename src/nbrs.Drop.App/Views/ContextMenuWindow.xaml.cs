@@ -251,7 +251,7 @@ public partial class ContextMenuWindow : Window
         MorePdfRedactButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.SinglePdf ? Visibility.Visible : Visibility.Collapsed;
         MorePdfRepairButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.SinglePdf ? Visibility.Visible : Visibility.Collapsed;
         MoreImageWatermarkButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.Images ? Visibility.Visible : Visibility.Collapsed;
-        MoreImageBlurButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.Images && context.FilePaths.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
+        EditImagePrimaryButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.Images && context.FilePaths.Count == 1 ? Visibility.Visible : Visibility.Collapsed;
         MoreImageOcrButton.Visibility = hasRealFiles && context.Kind == DroppedItemKind.Images ? Visibility.Visible : Visibility.Collapsed;
 
         MoreZipSingleFileButton.Visibility = hasRealFiles && !zipInPrimary ? Visibility.Visible : Visibility.Collapsed;

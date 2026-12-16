@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using nbrs.Drop.App.Services;
 using nbrs.Drop.App.Views;
@@ -9,20 +10,40 @@ namespace nbrs.Drop.App;
 
 public partial class App : Application
 {
+    private const string SingleInstanceMutexName = @"Local\nbrs.Drop.SingleInstance.Mutex";
+    private const string ShowInstanceEventName = @"Local\nbrs.Drop.ShowExistingInstance.Event";
+
     private static Mutex? _singleInstanceMutex;
+    private EventWaitHandle? _showInstanceEvent;
+    private CancellationTokenSource? _instanceListenerCts;
     private FloatingIconWindow? _floatingIconWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        _singleInstanceMutex = new Mutex(initiallyOwned: true, @"Local\nbrs.Drop.SingleInstance.Mutex", out var createdNew);
+        _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
         if (!createdNew)
         {
+            try
+            {
+                using var existingEvent = EventWaitHandle.OpenExisting(ShowInstanceEventName);
+                existingEvent.Set();
+            }
+            catch
+            {
+                // Ignore if the existing instance hasn't created the signal yet
+            }
             Shutdown();
             return;
         }
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            LogError("UnhandledException", args.ExceptionObject as Exception);
+            LogError($"UnhandledException(terminating={args.IsTerminating})", args.ExceptionObject as Exception);
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogError("UnobservedTaskException", args.Exception);
+            args.SetObserved();
+        };
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -43,9 +64,42 @@ public partial class App : Application
         _floatingIconWindow = new FloatingIconWindow();
         _floatingIconWindow.Show();
 
+        StartSecondInstanceSignalListener();
+
         if (SettingsService.Current.General.CheckForUpdatesOnStartup)
         {
             _ = CheckForUpdatesOnStartupQuietlyAsync();
+        }
+    }
+
+    private void StartSecondInstanceSignalListener()
+    {
+        try
+        {
+            _showInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowInstanceEventName);
+            _instanceListenerCts = new CancellationTokenSource();
+            var token = _instanceListenerCts.Token;
+
+            _ = Task.Run(() =>
+            {
+                var handles = new WaitHandle[] { _showInstanceEvent, token.WaitHandle };
+                while (!token.IsCancellationRequested)
+                {
+                    var idx = WaitHandle.WaitAny(handles);
+                    if (idx == 0)
+                    {
+                        Dispatcher.BeginInvoke(() => _floatingIconWindow?.RestoreAndEnsureVisible());
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }, token);
+        }
+        catch (Exception ex)
+        {
+            LogError("StartSecondInstanceSignalListener", ex);
         }
     }
 
@@ -74,6 +128,9 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _instanceListenerCts?.Cancel();
+        _instanceListenerCts?.Dispose();
+        _showInstanceEvent?.Dispose();
         _ = WorkerHostService.ShutdownIdleAsync(force: true);
         ClipboardHelper.CleanupAllTempClipboardFiles();
         _singleInstanceMutex?.Dispose();

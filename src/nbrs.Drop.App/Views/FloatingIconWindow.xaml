@@ -14,6 +14,7 @@
         ResizeMode="NoResize"
         AllowDrop="True"
         Loaded="Window_Loaded"
+        Closing="Window_Closing"
         Closed="Window_Closed"
         KeyDown="Window_KeyDown"
         DragEnter="Window_DragEnter"
@@ -56,6 +57,7 @@
                          LeftClick="TrayIcon_LeftClick">
             <tray:NotifyIcon.Menu>
                 <ContextMenu FlowDirection="RightToLeft">
+                    <MenuItem Header="إظهار الأيقونة العائمة" Click="ShowFloatingIcon_Click" />
                     <MenuItem Header="فتح القائمة السريعة" Click="OpenMenu_Click" />
                     <MenuItem Header="الإعدادات..." Click="OpenSettings_Click" />
                     <Separator />

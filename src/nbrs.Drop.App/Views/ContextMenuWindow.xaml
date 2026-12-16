@@ -495,6 +495,24 @@
                         </Grid>
                     </Button>
 
+                    <Button x:Name="EditImagePrimaryButton"
+                            Visibility="Collapsed"
+                            Style="{StaticResource MenuActionButtonStyle}"
+                            Margin="0,6,0,0"
+                            Click="BlurImage_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Edit24" FontSize="18" Foreground="#FDE047" />
+                            <StackPanel Grid.Column="1" Margin="10,0">
+                                <TextBlock Text="تعديل الصور (كتابة، تمييز، أشكال، طمس)" FontSize="12.5" FontWeight="SemiBold" Foreground="#F9FAFB" />
+                                <TextBlock Text="قلم، تمييز فسفوري، نص، دائرة/مستطيل، وطمس" FontSize="10.5" Foreground="#9CA3AF" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
                     <Separator Background="#14FFFFFF" Margin="6,8" />
 
                     <Button Style="{StaticResource MenuActionButtonStyle}"
@@ -872,20 +890,6 @@
                             </Grid.ColumnDefinitions>
                             <ui:SymbolIcon Grid.Column="0" Symbol="TextFont24" FontSize="16" Foreground="#D1D5DB" />
                             <TextBlock Grid.Column="1" Text="علامة مائية للصور" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
-                        </Grid>
-                    </Button>
-
-                    <Button x:Name="MoreImageBlurButton"
-                            Visibility="Collapsed"
-                            Style="{StaticResource MenuActionButtonStyle}"
-                            Click="BlurImage_Click">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="EyeOff20" FontSize="16" Foreground="#FCA5A5" />
-                            <TextBlock Grid.Column="1" Text="طمس الوجوه والبيانات الحساسة" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </Grid>
                     </Button>
 

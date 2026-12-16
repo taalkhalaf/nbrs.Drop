@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using nbrs.Drop.App.Native;
 using nbrs.Drop.App.Services;
 using nbrs.Drop.Core.Classification;
@@ -19,6 +20,9 @@ public partial class FloatingIconWindow : Window
     private readonly HoldShelfService _holdShelf = new();
     private readonly UndoService _undoService = new();
     private readonly DispatcherTimer _readyTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer _visibilityWatchdog = new() { Interval = TimeSpan.FromSeconds(15) };
+
+    private bool _allowExit;
 
     private bool _isDockedRight = true;
     private bool _isDraggingWindow;
@@ -52,6 +56,7 @@ public partial class FloatingIconWindow : Window
     {
         InitializeComponent();
         _readyTimer.Tick += (_, _) => ClearReadyToDragState();
+        _visibilityWatchdog.Tick += (_, _) => EnsureOnScreenAndTopmost();
         _holdShelf.Items.CollectionChanged += (_, _) => UpdateShelfBadge();
     }
 
@@ -62,6 +67,68 @@ public partial class FloatingIconWindow : Window
         ApplyGeneralSettings();
         TrayIcon.Icon = CreateTrayIconImage();
         TrayIcon.TooltipText = $"nbrs.Drop v{UpdateService.GetCurrentVersionDisplay()} — أداة الخلفية";
+
+        SystemEvents.DisplaySettingsChanged += SystemEvents_Changed;
+        SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
+        _visibilityWatchdog.Start();
+    }
+
+    private void SystemEvents_Changed(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(EnsureOnScreenAndTopmost);
+
+    private void SystemEvents_PowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            Dispatcher.BeginInvoke(EnsureOnScreenAndTopmost);
+        }
+    }
+
+    public void EnsureOnScreenAndTopmost()
+    {
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        if (!Topmost)
+        {
+            Topmost = true;
+        }
+
+        if (_isDraggingWindow)
+        {
+            return;
+        }
+
+        var center = new Point(Left + (Width / 2), Top + (Height / 2));
+        var workArea = Win32Helper.GetMonitorWorkAreaForDipPoint(center, this);
+        var expectedLeft = _isDockedRight
+            ? workArea.Right - Width + EdgeInset
+            : workArea.Left - EdgeInset;
+        var clampedTop = Math.Clamp(Top, workArea.Top + 8, workArea.Bottom - Height - 8);
+
+        if (Math.Abs(Left - expectedLeft) > 4 || Math.Abs(Top - clampedTop) > 4)
+        {
+            BeginAnimation(LeftProperty, null);
+            BeginAnimation(TopProperty, null);
+            Left = expectedLeft;
+            Top = clampedTop;
+        }
+    }
+
+    public void RestoreAndEnsureVisible()
+    {
+        EnsureOnScreenAndTopmost();
+        var context = _holdShelf.HasItems
+            ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
+            : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
+        ShowContextMenu(context, activate: true);
     }
 
     private void ApplyGeneralSettings()
@@ -305,11 +372,10 @@ public partial class FloatingIconWindow : Window
 
     private void TrayIcon_LeftClick(Wpf.Ui.Tray.Controls.NotifyIcon sender, RoutedEventArgs e)
     {
-        var context = _holdShelf.HasItems
-            ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
-            : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
-        ShowContextMenu(context, activate: true);
+        RestoreAndEnsureVisible();
     }
+
+    private void ShowFloatingIcon_Click(object sender, RoutedEventArgs e) => EnsureOnScreenAndTopmost();
 
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
@@ -649,9 +715,21 @@ public partial class FloatingIconWindow : Window
             new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "اختر ملف PDF"),
             SettingsService.Current.Processing.AutoZipOutput);
 
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!_allowExit)
+        {
+            e.Cancel = true;
+            EnsureOnScreenAndTopmost();
+        }
+    }
+
     private void Window_Closed(object? sender, EventArgs e)
     {
         _readyTimer.Stop();
+        _visibilityWatchdog.Stop();
+        SystemEvents.DisplaySettingsChanged -= SystemEvents_Changed;
+        SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
         TrayIcon.Dispose();
     }
 
@@ -661,5 +739,9 @@ public partial class FloatingIconWindow : Window
         SnapToEdgeImmediate(!_isDockedRight);
     }
 
-    private void ExitApp_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+    private void ExitApp_Click(object sender, RoutedEventArgs e)
+    {
+        _allowExit = true;
+        Application.Current.Shutdown();
+    }
 }
