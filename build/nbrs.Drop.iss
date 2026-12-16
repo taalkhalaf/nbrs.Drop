@@ -1,9 +1,9 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.3"
+  #define MyAppVersion "1.0.4"
 #endif
 
 #ifndef SourceDir
-  #define SourceDir "..\release\nbrs.Drop-v1.0.3-win-x64"
+  #define SourceDir "..\release\nbrs.Drop-v1.0.4-win-x64"
 #endif
 
 #ifndef OutputDir

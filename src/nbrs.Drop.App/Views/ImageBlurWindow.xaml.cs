@@ -153,6 +153,11 @@ public partial class ImageBlurWindow : FluentWindow
     private void Tool_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton rb || rb.Tag is not string tag) return;
+        if (!IsLoaded)
+        {
+            _currentTool = Enum.TryParse<EditorTool>(tag, out var initialTool) ? initialTool : EditorTool.Pen;
+            return;
+        }
         CommitInlineTextIfOpen();
 
         _currentTool = Enum.TryParse<EditorTool>(tag, out var parsed) ? parsed : EditorTool.Pen;
@@ -504,7 +509,7 @@ public partial class ImageBlurWindow : FluentWindow
 
     private void CommitInlineTextIfOpen()
     {
-        if (_isSuppressingTextCommit || InlineTextBox.Visibility != Visibility.Visible) return;
+        if (_isSuppressingTextCommit || InlineTextBox is null || OverlayCanvas is null || InlineTextBox.Visibility != Visibility.Visible) return;
         _isSuppressingTextCommit = true;
 
         var text = InlineTextBox.Text.Trim();
