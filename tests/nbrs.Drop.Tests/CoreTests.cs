@@ -463,4 +463,36 @@ public sealed class CoreTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void OcrEngineService_RecognizesRenderedEnglishText()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"nbrs_ocr_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var imgPath = Path.Combine(tempDir, "sample_ocr.png");
+            using (var surface = SKSurface.Create(new SKImageInfo(600, 180)))
+            {
+                var canvas = surface.Canvas;
+                canvas.Clear(SKColors.White);
+                using var typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold) ?? SKTypeface.Default;
+                using var font = new SKFont(typeface, 64);
+                using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+                canvas.DrawText("HELLO 2026", 40, 110, SKTextAlign.Left, font, paint);
+                using var img = surface.Snapshot();
+                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                using var fs = File.Create(imgPath);
+                data.SaveTo(fs);
+            }
+
+            var text = OcrEngineService.RecognizeImageFile(imgPath, "eng");
+            Assert.Contains("HELLO", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("2026", text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

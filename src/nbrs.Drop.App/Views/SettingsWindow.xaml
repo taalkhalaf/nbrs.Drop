@@ -243,7 +243,67 @@
                 </Border>
             </TabItem>
 
-            <!-- Tab 4: Upload History -->
+            <!-- Tab 4: Gemini AI OCR (Optional) -->
+            <TabItem Header="الذكاء الاصطناعي" Padding="14,10">
+                <Border Margin="12,0,0,0"
+                        Padding="18"
+                        CornerRadius="14"
+                        Background="{StaticResource GlassCardBrush}"
+                        BorderBrush="{StaticResource SubtleBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="استخراج النص بالذكاء الاصطناعي (Gemini AI — اختياري)"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F9FAFB" />
+                        <TextBlock Text="يعمل البرنامج افتراضياً بدون إنترنت عبر محرك Tesseract (عربي + إنجليزي). عند ربط مفتاح Gemini API الخاص بك يمكنك التبديل إليه لقراءة الصور المعقدة بدقة فائقة، ويُشفّر المفتاح محلياً عبر Windows DPAPI."
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource MutedTextBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,16" />
+
+                        <TextBlock Text="نموذج Gemini" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                        <ComboBox x:Name="GeminiModelCombo" Width="280" HorizontalAlignment="Left" SelectedIndex="0" Margin="0,0,0,14">
+                            <ComboBoxItem Content="Gemini 2.5 Flash (الأفضل والأسرع)" Tag="gemini-2.5-flash" />
+                            <ComboBoxItem Content="Gemini 2.5 Flash-Lite (اقتصادي)" Tag="gemini-2.5-flash-lite" />
+                        </ComboBox>
+
+                        <TextBlock Text="Gemini API Key" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                        <ui:PasswordBox x:Name="GeminiApiKeyBox"
+                                        PlaceholderText="أدخل مفتاح Gemini API (اتركه فارغاً للإبقاء على المفتاح المحفوظ)"
+                                        Margin="0,0,0,14" />
+
+                        <TextBlock x:Name="GeminiStatusText"
+                                   FontSize="12"
+                                   Foreground="#93C5FD"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,14" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button x:Name="TestGeminiBtn"
+                                       Appearance="Secondary"
+                                       Icon="{ui:SymbolIcon PlugConnected24}"
+                                       Content="اختبار الاتصال"
+                                       Padding="14,9"
+                                       Margin="0,0,10,0"
+                                       Click="TestGemini_Click" />
+                            <ui:Button x:Name="SaveGeminiBtn"
+                                       Appearance="Primary"
+                                       Icon="{ui:SymbolIcon Save24}"
+                                       Content="حفظ المفتاح"
+                                       Padding="18,9"
+                                       Margin="0,0,10,0"
+                                       Click="SaveGemini_Click" />
+                            <ui:Button Appearance="Transparent"
+                                       Content="مسح المفتاح"
+                                       Padding="12,9"
+                                       Click="ClearGemini_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+
+            <!-- Tab 5: Upload History -->
             <TabItem Header="سجل الرفع" Padding="14,10">
                 <Grid Margin="12,0,0,0">
                     <Grid.RowDefinitions>

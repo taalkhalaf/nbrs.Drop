@@ -44,13 +44,16 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <TextBlock x:Name="FileHeaderText" Grid.Column="0" FontSize="13" FontWeight="SemiBold" Foreground="#F9FAFB" VerticalAlignment="Center" />
 
-                <ComboBox x:Name="LanguageCombo" Grid.Column="1" Width="190" Margin="10,0" DisplayMemberPath="DisplayName" SelectedValuePath="LanguageTag" />
+                <ComboBox x:Name="EngineCombo" Grid.Column="1" Width="215" Margin="8,0,0,0" SelectionChanged="EngineCombo_SelectionChanged" />
 
-                <ui:Button x:Name="RunOcrBtn" Grid.Column="2" Appearance="Primary" Content="إعادة الاستخراج" Padding="14,8" Click="RunOcr_Click" />
+                <ComboBox x:Name="LanguageCombo" Grid.Column="2" Width="155" Margin="8,0" DisplayMemberPath="DisplayName" SelectedValuePath="LanguageTag" />
+
+                <ui:Button x:Name="RunOcrBtn" Grid.Column="3" Appearance="Primary" Content="إعادة الاستخراج" Padding="14,8" Click="RunOcr_Click" />
             </Grid>
         </Border>
 

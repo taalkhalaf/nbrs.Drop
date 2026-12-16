@@ -26,6 +26,10 @@
     <ProjectReference Include="..\..\src\nbrs.Drop.Engines\nbrs.Drop.Engines.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\src\nbrs.Drop.Worker\tessdata\*.traineddata" Link="tessdata\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <Target Name="FlattenQpdfNativeAssets" AfterTargets="Build">
     <ItemGroup>
       <_QpdfWin64Dlls Include="$(OutDir)runtimes\win-x64\native\win-x64\native\*.dll" />

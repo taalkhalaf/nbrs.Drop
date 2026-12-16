@@ -38,11 +38,20 @@ public sealed class SupabaseSettings
         SettingsService.UrlsMatch(ProjectUrl, ApiKeyProjectUrl);
 }
 
+public sealed class GeminiSettings
+{
+    public string EncryptedApiKey { get; set; } = string.Empty;
+    public string Model { get; set; } = "gemini-2.5-flash";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(EncryptedApiKey);
+}
+
 public sealed class AppSettings
 {
     public GeneralSettings General { get; set; } = new();
     public ProcessingSettings Processing { get; set; } = new();
     public SupabaseSettings Supabase { get; set; } = new();
+    public GeminiSettings Gemini { get; set; } = new();
 }
 
 public sealed class UploadHistoryItem
@@ -165,6 +174,37 @@ public static class SettingsService
         proc.ImageQuality = imageQuality is 90 or 78 or 65 ? imageQuality : 90;
         proc.DeleteIntermediateFilesOnAutoZip = deleteIntermediateFilesOnAutoZip;
         SaveAll();
+    }
+
+    public static void SaveGeminiSettings(string plainApiKey, string model)
+    {
+        var gemini = Current.Gemini;
+        gemini.Model = string.IsNullOrWhiteSpace(model) ? "gemini-2.5-flash" : model.Trim();
+
+        var trimmed = (plainApiKey ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(trimmed))
+        {
+            gemini.EncryptedApiKey = EncryptWithDpapi(trimmed, "https://generativelanguage.googleapis.com");
+        }
+
+        SaveAll();
+    }
+
+    public static void ClearGeminiApiKey()
+    {
+        Current.Gemini.EncryptedApiKey = string.Empty;
+        SaveAll();
+    }
+
+    public static string GetDecryptedGeminiApiKey()
+    {
+        var encrypted = Current.Gemini.EncryptedApiKey;
+        if (string.IsNullOrWhiteSpace(encrypted))
+        {
+            return string.Empty;
+        }
+
+        return DecryptInternal(encrypted, "https://generativelanguage.googleapis.com");
     }
 
     public static void SaveSupabaseSettings(string projectUrl, string bucketName, string plainApiKey, string defaultLinkExpiry)

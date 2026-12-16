@@ -422,6 +422,28 @@ while (await Console.In.ReadLineAsync() is { } line)
                 response = WorkerResponse.Ok(requestId, pageIndex: request.PageIndex, imageBase64: Convert.ToBase64String(diffJpg));
                 break;
 
+            case "ocr_image":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(requestId, "مسار الصورة غير محدد.");
+                    break;
+                }
+
+                var imgOcrText = OcrEngineService.RecognizeImageFile(request.FilePath, request.OcrLanguage ?? "ara+eng");
+                response = WorkerResponse.Ok(requestId, extractedText: imgOcrText);
+                break;
+
+            case "ocr_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var pdfOcrText = OcrEngineService.RecognizePdfFile(request.FilePath, request.OcrLanguage ?? "ara+eng");
+                response = WorkerResponse.Ok(requestId, extractedText: pdfOcrText);
+                break;
+
             case "preview_scan":
                 if (request.ScanPage is null)
                 {

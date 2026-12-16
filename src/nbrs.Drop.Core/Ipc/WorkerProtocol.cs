@@ -114,6 +114,7 @@ public sealed class WorkerRequest
     public ScanPageSpec? ScanPage { get; set; }
     public List<ScanPageSpec>? ScanPages { get; set; }
     public string? SortMode { get; set; }
+    public string? OcrLanguage { get; set; }
     public int RotationDegrees { get; set; }
     public string? FlipMode { get; set; }
     public NormalizedRect? CropRect { get; set; }
@@ -138,6 +139,7 @@ public sealed class WorkerResponse
     public int DeletedDirectoriesCount { get; set; }
     public int PageIndex { get; set; }
     public string? ImageBase64 { get; set; }
+    public string? ExtractedText { get; set; }
     public string? OutputFilePath { get; set; }
     public string? OutputDirectory { get; set; }
     public List<string>? OutputFiles { get; set; }
@@ -150,6 +152,7 @@ public sealed class WorkerResponse
         int pageCount = 0,
         int pageIndex = 0,
         string? imageBase64 = null,
+        string? extractedText = null,
         string? outputFilePath = null,
         string? outputDirectory = null,
         List<string>? outputFiles = null,
@@ -165,6 +168,7 @@ public sealed class WorkerResponse
             DeletedDirectoriesCount = deletedDirectoriesCount,
             PageIndex = pageIndex,
             ImageBase64 = imageBase64,
+            ExtractedText = extractedText,
             OutputFilePath = outputFilePath,
             OutputDirectory = outputDirectory,
             OutputFiles = outputFiles,

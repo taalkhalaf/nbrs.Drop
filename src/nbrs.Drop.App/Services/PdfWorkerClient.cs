@@ -559,6 +559,38 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return Convert.FromBase64String(response.ImageBase64);
     }
 
+    public async Task<string> OcrImageAsync(
+        string filePath,
+        string language = "ara+eng",
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "ocr_image",
+            FilePath = filePath,
+            OcrLanguage = language
+        }, cancellationToken);
+
+        return response.ExtractedText ?? string.Empty;
+    }
+
+    public async Task<string> OcrPdfAsync(
+        string filePath,
+        string language = "ara+eng",
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "ocr_pdf",
+            FilePath = filePath,
+            OcrLanguage = language
+        }, cancellationToken);
+
+        return response.ExtractedText ?? string.Empty;
+    }
+
     public async Task<byte[]> PreviewScanAsync(
         ScanPageSpec spec,
         int maxWidth = 850,

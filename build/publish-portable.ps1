@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.0.1"
+    [string]$Version = "1.0.2"
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,7 +49,11 @@ try {
         "nbrs.Drop.Worker.exe",
         "pdfium.dll",
         "qpdf30.dll",
-        "OpenCvSharpExtern.dll"
+        "OpenCvSharpExtern.dll",
+        "x64\tesseract50.dll",
+        "x64\leptonica-1.82.0.dll",
+        "tessdata\ara.traineddata",
+        "tessdata\eng.traineddata"
     )
 
     $missingBinaries = @()

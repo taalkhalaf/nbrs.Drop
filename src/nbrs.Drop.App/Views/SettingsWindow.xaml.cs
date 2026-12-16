@@ -49,6 +49,13 @@ public partial class SettingsWindow : FluentWindow
             SettingsStatusText.Text = "تم تحميل الإعدادات المشفرة بنجاح.";
         }
 
+        var gemini = SettingsService.Current.Gemini;
+        SelectComboByTag(GeminiModelCombo, string.IsNullOrWhiteSpace(gemini.Model) ? "gemini-2.5-flash" : gemini.Model);
+        if (gemini.IsConfigured)
+        {
+            GeminiStatusText.Text = "تم ربط مفتاح Gemini API وتشفيره محلياً بنجاح.";
+        }
+
         AboutVersionText.Text = $"الإصدار v{UpdateService.GetCurrentVersionDisplay()} • أداة ويندوز محلية خفيفة للـ PDF والصور والمجلدات";
     }
 
@@ -135,6 +142,7 @@ public partial class SettingsWindow : FluentWindow
     }
 
     private bool _isTestingConnection;
+    private bool _isTestingGemini;
     private bool _isDeletingHistory;
     private bool _isCheckingUpdates;
 
@@ -309,6 +317,53 @@ public partial class SettingsWindow : FluentWindow
             _isCheckingUpdates = false;
             CheckUpdatesBtn.IsEnabled = true;
         }
+    }
+
+    private async void TestGemini_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isTestingGemini) return;
+
+        var key = string.IsNullOrWhiteSpace(GeminiApiKeyBox.Password)
+            ? SettingsService.GetDecryptedGeminiApiKey()
+            : GeminiApiKeyBox.Password;
+        var model = (GeminiModelCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "gemini-2.5-flash";
+
+        try
+        {
+            _isTestingGemini = true;
+            TestGeminiBtn.IsEnabled = false;
+            SaveGeminiBtn.IsEnabled = false;
+            GeminiStatusText.Text = "جارٍ اختبار الاتصال بـ Gemini API...";
+            await GeminiOcrService.TestConnectionAsync(key, model);
+            GeminiStatusText.Text = "تم الاتصال بنجاح! مفتاح Gemini صالح وجاهز.";
+        }
+        catch (Exception ex)
+        {
+            GeminiStatusText.Text = ex.Message;
+        }
+        finally
+        {
+            _isTestingGemini = false;
+            TestGeminiBtn.IsEnabled = true;
+            SaveGeminiBtn.IsEnabled = true;
+        }
+    }
+
+    private void SaveGemini_Click(object sender, RoutedEventArgs e)
+    {
+        var model = (GeminiModelCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "gemini-2.5-flash";
+        SettingsService.SaveGeminiSettings(GeminiApiKeyBox.Password, model);
+        GeminiApiKeyBox.Password = string.Empty;
+        GeminiStatusText.Text = SettingsService.Current.Gemini.IsConfigured
+            ? "تم حفظ مفتاح Gemini وتشفيره محلياً بنجاح."
+            : "تم حفظ اختيار النموذج (لم يتم إدخال مفتاح API بعد).";
+    }
+
+    private void ClearGemini_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsService.ClearGeminiApiKey();
+        GeminiApiKeyBox.Password = string.Empty;
+        GeminiStatusText.Text = "تم مسح مفتاح Gemini API المحفوظ.";
     }
 
     private void OpenGitHub_Click(object sender, RoutedEventArgs e)
