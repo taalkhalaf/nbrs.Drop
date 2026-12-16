@@ -5,11 +5,17 @@ namespace nbrs.Drop.Core.FileSystem;
 /// </summary>
 public static class FileHelper
 {
-    public static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" };
+    public static readonly string[] ImageExtensions =
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".ico", ".tif", ".tiff", ".gif"
+    };
 
     public static bool IsImageExtension(string? ext) =>
         !string.IsNullOrEmpty(ext) &&
         ImageExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsPdfExtension(string? ext) =>
+        string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase);
 
     public static string ResolveUniquePath(string directory, string baseName, string extension)
     {

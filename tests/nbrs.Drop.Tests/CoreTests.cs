@@ -6,6 +6,7 @@ using nbrs.Drop.Core.Models;
 using nbrs.Drop.Core.Templates;
 using nbrs.Drop.Engines.FileSystem;
 using nbrs.Drop.Engines.Imaging;
+using nbrs.Drop.Engines.Pdf;
 using SkiaSharp;
 
 namespace nbrs.Drop.Tests;
@@ -62,21 +63,72 @@ public sealed class CoreTests
     }
 
     [Fact]
-    public void FileContextClassifier_DetectsSinglePdfAndImagesAndFolder()
+    public void FileContextClassifier_ClassifiesAllPayloadTypesAccurately()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"nbrs_cls_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
-            var pdf = Path.Combine(tempDir, "file.pdf");
-            var img = Path.Combine(tempDir, "pic.webp");
-            File.WriteAllText(pdf, "pdf");
-            File.WriteAllText(img, "img");
+            var pdf1 = Path.Combine(tempDir, "file1.pdf");
+            var pdf2 = Path.Combine(tempDir, "file2.pdf");
+            var imgWebp = Path.Combine(tempDir, "pic1.webp");
+            var imgTiff = Path.Combine(tempDir, "pic2.tiff");
+            var imgIco = Path.Combine(tempDir, "icon.ico");
+            var txtFile = Path.Combine(tempDir, "notes.txt");
 
-            Assert.Equal(DroppedItemKind.SinglePdf, FileContextClassifier.Classify(new[] { pdf }).Kind);
-            Assert.Equal(DroppedItemKind.Images, FileContextClassifier.Classify(new[] { img }).Kind);
-            Assert.Equal(DroppedItemKind.Folder, FileContextClassifier.Classify(new[] { tempDir }).Kind);
-            Assert.Equal(DroppedItemKind.MultipleFiles, FileContextClassifier.Classify(new[] { pdf, img }).Kind);
+            File.WriteAllText(pdf1, "pdf1");
+            File.WriteAllText(pdf2, "pdf2");
+            File.WriteAllText(imgWebp, "img1");
+            File.WriteAllText(imgTiff, "img2");
+            File.WriteAllText(imgIco, "img3");
+            File.WriteAllText(txtFile, "text");
+
+            // 1. Single PDF
+            var singlePdfCtx = FileContextClassifier.Classify(new[] { pdf1 });
+            Assert.Equal(DroppedItemKind.SinglePdf, singlePdfCtx.Kind);
+            Assert.Equal("ملف PDF", singlePdfCtx.BadgeLabel);
+            Assert.True(singlePdfCtx.SupportsAutoZip);
+
+            // 2. Multiple PDFs
+            var multiPdfCtx = FileContextClassifier.Classify(new[] { pdf1, pdf2 });
+            Assert.Equal(DroppedItemKind.MultiplePdfs, multiPdfCtx.Kind);
+            Assert.True(multiPdfCtx.AllPdfs);
+            Assert.False(multiPdfCtx.SupportsAutoZip);
+
+            // 3. Images (single & multiple including WebP, TIFF, ICO)
+            var singleImgCtx = FileContextClassifier.Classify(new[] { imgIco });
+            Assert.Equal(DroppedItemKind.Images, singleImgCtx.Kind);
+            Assert.Equal("صورة واحدة", singleImgCtx.BadgeLabel);
+            Assert.True(singleImgCtx.SupportsAutoZip);
+
+            var multiImgCtx = FileContextClassifier.Classify(new[] { imgWebp, imgTiff, imgIco });
+            Assert.Equal(DroppedItemKind.Images, multiImgCtx.Kind);
+            Assert.Equal("3 صور", multiImgCtx.BadgeLabel);
+            Assert.True(multiImgCtx.SupportsAutoZip);
+
+            // 4. Folder
+            var folderCtx = FileContextClassifier.Classify(new[] { tempDir });
+            Assert.Equal(DroppedItemKind.Folder, folderCtx.Kind);
+            Assert.Equal("مجلد", folderCtx.BadgeLabel);
+            Assert.False(folderCtx.SupportsAutoZip);
+
+            // 5. Mixed Images + PDF
+            var mixedPdfImgCtx = FileContextClassifier.Classify(new[] { pdf1, imgWebp });
+            Assert.Equal(DroppedItemKind.MixedImagesAndPdf, mixedPdfImgCtx.Kind);
+            Assert.True(mixedPdfImgCtx.HasImagesAndPdfs);
+            Assert.Equal("صور + PDF", mixedPdfImgCtx.BadgeLabel);
+            Assert.False(mixedPdfImgCtx.SupportsAutoZip);
+
+            // 6. Generic text file & general mixed files
+            var genericCtx = FileContextClassifier.Classify(new[] { txtFile });
+            Assert.Equal(DroppedItemKind.GenericFile, genericCtx.Kind);
+            Assert.Equal("ملف عام", genericCtx.BadgeLabel);
+            Assert.False(genericCtx.SupportsAutoZip);
+
+            var mixedGeneralCtx = FileContextClassifier.Classify(new[] { pdf1, txtFile });
+            Assert.Equal(DroppedItemKind.MultipleFiles, mixedGeneralCtx.Kind);
+            Assert.False(mixedGeneralCtx.HasImagesAndPdfs);
+            Assert.False(mixedGeneralCtx.SupportsAutoZip);
         }
         finally
         {
@@ -321,5 +373,94 @@ public sealed class CoreTests
         Assert.Equal(0.20, corners[0].Y, 6);
         Assert.Equal(0.80, corners[2].X, 6);
         Assert.Equal(0.70, corners[2].Y, 6);
+    }
+
+    [Fact]
+    public void ImageTools_CompressRotateCropBlurWatermark_ProduceValidOutputs()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"nbrs_img_new_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var imgPath = Path.Combine(tempDir, "sample.png");
+            using (var bmp = new SKBitmap(200, 100, SKColorType.Bgra8888, SKAlphaType.Opaque))
+            {
+                bmp.Erase(SKColors.Navy);
+                using var img = SKImage.FromBitmap(bmp);
+                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                using var fs = File.Create(imgPath);
+                data.SaveTo(fs);
+            }
+
+            var compressed = ImageToolsEngine.Compress(new[] { imgPath }, "High")[0];
+            Assert.True(File.Exists(compressed));
+
+            var rotated = ImageToolsEngine.RotateOrFlip(new[] { imgPath }, 90)[0];
+            using (var dec = SKBitmap.Decode(rotated))
+            {
+                Assert.NotNull(dec);
+                Assert.Equal(100, dec.Width);
+                Assert.Equal(200, dec.Height);
+            }
+
+            var cropped = ImageToolsEngine.Crop(imgPath, new NormalizedRect(0.25, 0.25, 0.5, 0.5));
+            using (var dec = SKBitmap.Decode(cropped))
+            {
+                Assert.NotNull(dec);
+                Assert.Equal(100, dec.Width);
+                Assert.Equal(50, dec.Height);
+            }
+
+            var blurred = ImageToolsEngine.BlurRegions(imgPath, new[] { new NormalizedRect(0.1, 0.1, 0.4, 0.4) }, "Gaussian");
+            Assert.True(File.Exists(blurred));
+
+            var watermarked = ImageToolsEngine.ApplyWatermark(new[] { imgPath }, new ImageWatermarkOptions("اختبار", 0.5f, -30f, "Center"))[0];
+            Assert.True(File.Exists(watermarked));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PdfTransform_RotateRepairCropRedactCompare_ProduceValidOutputs()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"nbrs_pdf_new_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var imgPath = Path.Combine(tempDir, "page.png");
+            using (var bmp = new SKBitmap(200, 300, SKColorType.Bgra8888, SKAlphaType.Opaque))
+            {
+                bmp.Erase(SKColors.White);
+                using var img = SKImage.FromBitmap(bmp);
+                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                using var fs = File.Create(imgPath);
+                data.SaveTo(fs);
+            }
+
+            var pdfA = ImageToolsEngine.ImagesToPdf(new[] { imgPath }, Path.Combine(tempDir, "a.pdf"));
+            var pdfB = ImageToolsEngine.ImagesToPdf(new[] { imgPath }, Path.Combine(tempDir, "b.pdf"));
+
+            var rotPdf = PdfTransformEngine.RotateAll(pdfA, 90);
+            Assert.True(File.Exists(rotPdf));
+
+            var repPdf = PdfTransformEngine.Repair(pdfA);
+            Assert.True(File.Exists(repPdf));
+
+            var cropPdf = PdfTransformEngine.CropMargins(pdfA, new NormalizedRect(0.1, 0.1, 0.8, 0.8));
+            Assert.True(File.Exists(cropPdf));
+
+            var redactPdf = PdfTransformEngine.RedactRegions(pdfA, new[] { new PdfPageRegion(1, new NormalizedRect(0.1, 0.1, 0.3, 0.2)) });
+            Assert.True(File.Exists(redactPdf));
+
+            var diffBytes = PdfTransformEngine.ComparePagesVisual(pdfA, pdfB, 0, 400);
+            Assert.NotEmpty(diffBytes);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

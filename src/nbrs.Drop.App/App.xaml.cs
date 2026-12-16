@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Threading;
 using System.Windows;
 using nbrs.Drop.App.Services;
 using nbrs.Drop.App.Views;
@@ -8,10 +9,18 @@ namespace nbrs.Drop.App;
 
 public partial class App : Application
 {
+    private static Mutex? _singleInstanceMutex;
     private FloatingIconWindow? _floatingIconWindow;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        _singleInstanceMutex = new Mutex(initiallyOwned: true, @"Local\nbrs.Drop.SingleInstance.Mutex", out var createdNew);
+        if (!createdNew)
+        {
+            Shutdown();
+            return;
+        }
+
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             LogError("UnhandledException", args.ExceptionObject as Exception);
 
@@ -67,6 +76,8 @@ public partial class App : Application
     {
         _ = WorkerHostService.ShutdownIdleAsync(force: true);
         ClipboardHelper.CleanupAllTempClipboardFiles();
+        _singleInstanceMutex?.Dispose();
+        _singleInstanceMutex = null;
         base.OnExit(e);
     }
 

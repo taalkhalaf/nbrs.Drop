@@ -92,12 +92,7 @@ public static class DocumentScanEngine
             throw new FileNotFoundException("الصورة غير موجودة.", spec.ImagePath);
         }
 
-        using var raw = Cv2.ImDecode(File.ReadAllBytes(spec.ImagePath), ImreadModes.Color);
-        if (raw.Empty())
-        {
-            throw new InvalidOperationException("تعذر قراءة الصورة.");
-        }
-
+        using var raw = DecodeToBgrMat(spec.ImagePath);
         using var rotated = ApplyRotation(raw, spec.RotationDegrees);
         var warped = ApplyPerspectiveWarp(rotated, spec.Corners);
 
@@ -109,6 +104,35 @@ public static class DocumentScanEngine
         {
             warped.Dispose();
         }
+    }
+
+    private static Mat DecodeToBgrMat(string imagePath)
+    {
+        var raw = Cv2.ImDecode(File.ReadAllBytes(imagePath), ImreadModes.Color);
+        if (!raw.Empty())
+        {
+            return raw;
+        }
+
+        raw.Dispose();
+        using var codec = SKCodec.Create(imagePath)
+            ?? throw new InvalidOperationException("تعذر قراءة الصورة.");
+
+        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var skBmp = new SKBitmap(info);
+        var result = codec.GetPixels(skBmp.Info, skBmp.GetPixels());
+        if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
+        {
+            throw new InvalidOperationException("تعذر فك ترميز الصورة.");
+        }
+
+        using var bgra = new Mat(skBmp.Height, skBmp.Width, MatType.CV_8UC4);
+        var bytes = skBmp.GetPixelSpan().ToArray();
+        System.Runtime.InteropServices.Marshal.Copy(bytes, 0, bgra.Data, bytes.Length);
+
+        var bgr = new Mat();
+        Cv2.CvtColor(bgra, bgr, ColorConversionCodes.BGRA2BGR);
+        return bgr;
     }
 
     private static Mat ApplyRotation(Mat src, int degrees)

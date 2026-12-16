@@ -1,0 +1,121 @@
+<ui:FluentWindow x:Class="nbrs.Drop.App.Views.SignPdfWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="nbrs.Drop — توقيع مستند PDF"
+                 Width="1040"
+                 Height="730"
+                 MinWidth="840"
+                 MinHeight="560"
+                 FlowDirection="RightToLeft"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Acrylic"
+                 WindowCornerPreference="Round"
+                 Loaded="Window_Loaded"
+                 Closed="Window_Closed">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="nbrs.Drop — توقيع مستند PDF"
+                     ShowMaximize="True"
+                     ShowMinimize="True"
+                     Padding="14,6">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="Pen24" Foreground="#60A5FA" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Grid Grid.Row="1" Margin="20,4,20,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: Signature Pad -->
+            <Border Grid.Column="0"
+                    Padding="14"
+                    CornerRadius="14"
+                    Background="{StaticResource GlassCardBrush}"
+                    BorderBrush="{StaticResource SubtleBorderBrush}"
+                    BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="1. ارسم توقيعك أو اختر صورة" FontSize="13" FontWeight="SemiBold" Foreground="#F9FAFB" Margin="0,0,0,8" />
+
+                    <Border Height="150" CornerRadius="10" Background="#FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1" ClipToBounds="True">
+                        <InkCanvas x:Name="SignaturePad" Background="Transparent" />
+                    </Border>
+
+                    <WrapPanel Margin="0,8,0,14">
+                        <ui:Button Appearance="Secondary" Content="مسح" Padding="10,5" FontSize="11.5" Margin="0,0,6,4" Click="ClearPad_Click" />
+                        <ui:Button Appearance="Secondary" Content="استخدام الرسم" Padding="10,5" FontSize="11.5" Margin="0,0,6,4" Click="UseInkSignature_Click" />
+                        <ui:Button Appearance="Secondary" Content="اختيار صورة..." Padding="10,5" FontSize="11.5" Margin="0,0,0,4" Click="LoadSignatureImage_Click" />
+                    </WrapPanel>
+
+                    <TextBlock Text="2. التنقل بين الصفحات" FontSize="13" FontWeight="SemiBold" Foreground="#F9FAFB" Margin="0,4,0,8" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <ui:Button x:Name="PrevPageBtn" Appearance="Secondary" Content="السابق" Padding="10,6" Click="PrevPage_Click" />
+                        <TextBlock x:Name="PageCounterText" Text="1 / 1" FontSize="12.5" Foreground="#E5E7EB" VerticalAlignment="Center" Margin="12,0" />
+                        <ui:Button x:Name="NextPageBtn" Appearance="Secondary" Content="التالي" Padding="10,6" Click="NextPage_Click" />
+                    </StackPanel>
+
+                    <TextBlock Text="3. اسحب مربع التوقيع فوق الصفحة للمكان المطلوب، ثم اضغط حفظ." FontSize="11.5" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,16" />
+
+                    <ui:Button x:Name="SaveSignBtn"
+                               Appearance="Primary"
+                               Icon="{ui:SymbolIcon Save24}"
+                               Content="حفظ الملف الموقّع"
+                               Padding="16,10"
+                               HorizontalAlignment="Stretch"
+                               Click="Save_Click" />
+                </StackPanel>
+            </Border>
+
+            <!-- Right Column: Interactive Page Preview -->
+            <Border Grid.Column="2"
+                    CornerRadius="16"
+                    Background="#101217"
+                    BorderBrush="{StaticResource SubtleBorderBrush}"
+                    BorderThickness="1"
+                    Padding="16">
+                <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image x:Name="PageImage"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           SizeChanged="PageImage_SizeChanged" />
+
+                    <Canvas x:Name="PlacementCanvas"
+                            FlowDirection="LeftToRight"
+                            Width="{Binding ActualWidth, ElementName=PageImage}"
+                            Height="{Binding ActualHeight, ElementName=PageImage}"
+                            Background="Transparent">
+                        <Border x:Name="SignatureBox"
+                                BorderBrush="#3B82F6"
+                                BorderThickness="1.5"
+                                Background="#183B82F6"
+                                Cursor="SizeAll"
+                                MouseLeftButtonDown="SigBox_MouseDown"
+                                MouseMove="SigBox_MouseMove"
+                                MouseLeftButtonUp="SigBox_MouseUp">
+                            <Image x:Name="SignaturePreviewImg" Stretch="Uniform" />
+                        </Border>
+                    </Canvas>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="StatusText"
+                   Grid.Row="2"
+                   Margin="20,0,20,14"
+                   FontSize="12"
+                   Foreground="#93C5FD"
+                   Text="ارسم التوقيع ثم اضغط «استخدام الرسم» واسحبه للموضع المناسب على الصفحة." />
+    </Grid>
+</ui:FluentWindow>

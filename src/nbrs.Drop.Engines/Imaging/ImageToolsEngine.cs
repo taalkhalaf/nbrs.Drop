@@ -1,5 +1,8 @@
+using nbrs.Drop.Core.Ipc;
 using nbrs.Drop.Engines.FileSystem;
+using OpenCvSharp;
 using SkiaSharp;
+using SkiaSharp.HarfBuzz;
 
 namespace nbrs.Drop.Engines.Imaging;
 
@@ -140,6 +143,298 @@ public static class ImageToolsEngine
         return outputs;
     }
 
+    public static List<string> Compress(
+        IReadOnlyList<string> inputPaths,
+        string level = "Medium",
+        string? customOutputDirectory = null)
+    {
+        var quality = level switch
+        {
+            "High" => 60,
+            "Low" => 88,
+            _ => 78
+        };
+
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            using var bitmap = DecodeOrientedBitmap(path);
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var outExt = ResolvePreservedOutputExtension(Path.GetExtension(path));
+            var outPath = ResolveUniquePath(dir, $"{baseName}_مضغوطة", outExt);
+
+            if (outExt == ".png")
+            {
+                SavePngMaxCompression(bitmap, outPath);
+            }
+            else
+            {
+                SaveBitmapByExtension(bitmap, outPath, outExt, quality);
+            }
+
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    public static List<string> RotateOrFlip(
+        IReadOnlyList<string> inputPaths,
+        int rotationDegrees,
+        string? flipMode = null,
+        string? customOutputDirectory = null)
+    {
+        var normDeg = ((rotationDegrees % 360) + 360) % 360;
+        var flipH = string.Equals(flipMode, "FlipH", StringComparison.OrdinalIgnoreCase);
+        var flipV = string.Equals(flipMode, "FlipV", StringComparison.OrdinalIgnoreCase);
+
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            using var bitmap = DecodeOrientedBitmap(path);
+            var swapDims = normDeg is 90 or 270;
+            var targetW = swapDims ? bitmap.Height : bitmap.Width;
+            var targetH = swapDims ? bitmap.Width : bitmap.Height;
+
+            using var transformed = new SKBitmap(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using (var canvas = new SKCanvas(transformed))
+            using (var image = SKImage.FromBitmap(bitmap))
+            {
+                canvas.Translate(targetW / 2f, targetH / 2f);
+                if (flipH) canvas.Scale(-1, 1);
+                if (flipV) canvas.Scale(1, -1);
+                if (normDeg != 0) canvas.RotateDegrees(normDeg);
+                canvas.Translate(-bitmap.Width / 2f, -bitmap.Height / 2f);
+                canvas.DrawImage(image, new SKPoint(0, 0), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+            }
+
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var outExt = ResolvePreservedOutputExtension(Path.GetExtension(path));
+            var outPath = ResolveUniquePath(dir, $"{baseName}_معدلة", outExt);
+            SaveBitmapByExtension(transformed, outPath, outExt, 92);
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    public static string Crop(
+        string inputPath,
+        NormalizedRect cropRect,
+        string? customOutputDirectory = null)
+    {
+        if (!File.Exists(inputPath))
+        {
+            throw new FileNotFoundException("الصورة غير موجودة.", inputPath);
+        }
+
+        using var bitmap = DecodeOrientedBitmap(inputPath);
+        var x = Math.Clamp((int)Math.Round(cropRect.X * bitmap.Width), 0, Math.Max(0, bitmap.Width - 1));
+        var y = Math.Clamp((int)Math.Round(cropRect.Y * bitmap.Height), 0, Math.Max(0, bitmap.Height - 1));
+        var w = Math.Clamp((int)Math.Round(cropRect.Width * bitmap.Width), 1, bitmap.Width - x);
+        var h = Math.Clamp((int)Math.Round(cropRect.Height * bitmap.Height), 1, bitmap.Height - y);
+
+        using var cropped = new SKBitmap(w, h, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(cropped))
+        using (var image = SKImage.FromBitmap(bitmap))
+        {
+            canvas.DrawImage(
+                image,
+                new SKRect(x, y, x + w, y + h),
+                new SKRect(0, 0, w, h),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        }
+
+        var dir = OutputDirectoryHelper.Resolve(inputPath, customOutputDirectory);
+        var baseName = Path.GetFileNameWithoutExtension(inputPath);
+        var outExt = ResolvePreservedOutputExtension(Path.GetExtension(inputPath));
+        var outPath = ResolveUniquePath(dir, $"{baseName}_مقصوصة", outExt);
+        SaveBitmapByExtension(cropped, outPath, outExt, 92);
+        return outPath;
+    }
+
+    public static string BlurRegions(
+        string inputPath,
+        IReadOnlyList<NormalizedRect> regions,
+        string style = "Gaussian",
+        string? customOutputDirectory = null)
+    {
+        if (!File.Exists(inputPath))
+        {
+            throw new FileNotFoundException("الصورة غير موجودة.", inputPath);
+        }
+
+        if (regions.Count == 0)
+        {
+            throw new InvalidOperationException("يرجى تحديد منطقة واحدة على الأقل للطمس.");
+        }
+
+        using var bitmap = DecodeOrientedBitmap(inputPath);
+        using var mat = BitmapToBgraMat(bitmap);
+
+        foreach (var reg in regions)
+        {
+            var x = Math.Clamp((int)Math.Round(reg.X * mat.Width), 0, Math.Max(0, mat.Width - 1));
+            var y = Math.Clamp((int)Math.Round(reg.Y * mat.Height), 0, Math.Max(0, mat.Height - 1));
+            var w = Math.Clamp((int)Math.Round(reg.Width * mat.Width), 1, mat.Width - x);
+            var h = Math.Clamp((int)Math.Round(reg.Height * mat.Height), 1, mat.Height - y);
+            var roiRect = new Rect(x, y, w, h);
+
+            using var roi = new Mat(mat, roiRect);
+            if (string.Equals(style, "SolidBlack", StringComparison.OrdinalIgnoreCase))
+            {
+                roi.SetTo(new Scalar(15, 15, 15, 255));
+            }
+            else if (string.Equals(style, "Pixelate", StringComparison.OrdinalIgnoreCase))
+            {
+                var pxW = Math.Max(2, w / 14);
+                var pxH = Math.Max(2, h / 14);
+                using var tiny = new Mat();
+                Cv2.Resize(roi, tiny, new Size(pxW, pxH), 0, 0, InterpolationFlags.Area);
+                Cv2.Resize(tiny, roi, new Size(w, h), 0, 0, InterpolationFlags.Nearest);
+            }
+            else
+            {
+                var kSize = Math.Max(25, (Math.Min(w, h) / 3) | 1);
+                if (kSize % 2 == 0) kSize++;
+                kSize = Math.Min(kSize, 99);
+                Cv2.GaussianBlur(roi, roi, new Size(kSize, kSize), 0);
+            }
+        }
+
+        using var resultBitmap = BgraMatToBitmap(mat);
+        var dir = OutputDirectoryHelper.Resolve(inputPath, customOutputDirectory);
+        var baseName = Path.GetFileNameWithoutExtension(inputPath);
+        var outExt = ResolvePreservedOutputExtension(Path.GetExtension(inputPath));
+        var outPath = ResolveUniquePath(dir, $"{baseName}_مطموسة", outExt);
+        SaveBitmapByExtension(resultBitmap, outPath, outExt, 92);
+        return outPath;
+    }
+
+    public static List<string> ApplyWatermark(
+        IReadOnlyList<string> inputPaths,
+        ImageWatermarkOptions options,
+        string? customOutputDirectory = null)
+    {
+        if (string.IsNullOrWhiteSpace(options.Text))
+        {
+            throw new InvalidOperationException("يرجى إدخال نص العلامة المائية.");
+        }
+
+        using var matchedTypeface = SKFontManager.Default.MatchCharacter('أ');
+        var typeface = matchedTypeface ?? SKTypeface.Default;
+        using var shaper = new SKShaper(typeface);
+        var wmText = options.Text.Trim();
+
+        var outputs = new List<string>(inputPaths.Count);
+        foreach (var path in inputPaths)
+        {
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException("الصورة غير موجودة.", path);
+            }
+
+            using var bitmap = DecodeOrientedBitmap(path);
+            using var canvas = new SKCanvas(bitmap);
+
+            var fontSize = Math.Clamp(Math.Min(bitmap.Width, bitmap.Height) * 0.065f, 18f, 120f);
+            using var font = new SKFont(typeface, fontSize);
+            var alpha = (byte)Math.Clamp((int)Math.Round(options.Opacity * 255f), 20, 240);
+            using var paint = new SKPaint
+            {
+                Color = new SKColor(255, 255, 255, alpha),
+                IsAntialias = true
+            };
+            using var shadowPaint = new SKPaint
+            {
+                Color = new SKColor(0, 0, 0, (byte)(alpha / 2)),
+                IsAntialias = true
+            };
+
+            var shaped = shaper.Shape(wmText, font);
+            var textW = shaped.Width;
+
+            if (string.Equals(options.Position, "Tile", StringComparison.OrdinalIgnoreCase))
+            {
+                var stepX = Math.Max(textW + 60f, bitmap.Width / 3f);
+                var stepY = Math.Max(fontSize * 3.2f, bitmap.Height / 4f);
+                for (var y = stepY * 0.5f; y < bitmap.Height; y += stepY)
+                {
+                    for (var x = stepX * 0.5f; x < bitmap.Width; x += stepX)
+                    {
+                        canvas.Save();
+                        canvas.Translate(x, y);
+                        canvas.RotateDegrees(options.AngleDegrees);
+                        canvas.DrawShapedText(shaper, wmText, -textW / 2f + 2f, fontSize / 3f + 2f, SKTextAlign.Left, font, shadowPaint);
+                        canvas.DrawShapedText(shaper, wmText, -textW / 2f, fontSize / 3f, SKTextAlign.Left, font, paint);
+                        canvas.Restore();
+                    }
+                }
+            }
+            else
+            {
+                var (cx, cy, angle) = options.Position switch
+                {
+                    "BottomRight" => (Math.Max(textW / 2f + 24f, bitmap.Width - textW / 2f - 28f), bitmap.Height - fontSize * 0.8f - 20f, 0f),
+                    "BottomLeft" => (textW / 2f + 28f, bitmap.Height - fontSize * 0.8f - 20f, 0f),
+                    _ => (bitmap.Width / 2f, bitmap.Height / 2f, options.AngleDegrees)
+                };
+
+                canvas.Save();
+                canvas.Translate(cx, cy);
+                if (Math.Abs(angle) > 0.1f) canvas.RotateDegrees(angle);
+                canvas.DrawShapedText(shaper, wmText, -textW / 2f + 2f, fontSize / 3f + 2f, SKTextAlign.Left, font, shadowPaint);
+                canvas.DrawShapedText(shaper, wmText, -textW / 2f, fontSize / 3f, SKTextAlign.Left, font, paint);
+                canvas.Restore();
+            }
+
+            var dir = OutputDirectoryHelper.Resolve(path, customOutputDirectory);
+            var baseName = Path.GetFileNameWithoutExtension(path);
+            var outExt = ResolvePreservedOutputExtension(Path.GetExtension(path));
+            var outPath = ResolveUniquePath(dir, $"{baseName}_موسومة", outExt);
+            SaveBitmapByExtension(bitmap, outPath, outExt, 92);
+            outputs.Add(outPath);
+        }
+
+        return outputs;
+    }
+
+    private static void SavePngMaxCompression(SKBitmap bitmap, string outPath)
+    {
+        using var mat = BitmapToBgraMat(bitmap);
+        Cv2.ImEncode(".png", mat, out var pngBytes, new ImageEncodingParam(ImwriteFlags.PngCompression, 9));
+        File.WriteAllBytes(outPath, pngBytes);
+    }
+
+    private static Mat BitmapToBgraMat(SKBitmap bitmap)
+    {
+        var mat = new Mat(bitmap.Height, bitmap.Width, MatType.CV_8UC4);
+        var bytes = bitmap.GetPixelSpan().ToArray();
+        System.Runtime.InteropServices.Marshal.Copy(bytes, 0, mat.Data, bytes.Length);
+        return mat;
+    }
+
+    private static SKBitmap BgraMatToBitmap(Mat mat)
+    {
+        var bitmap = new SKBitmap(mat.Width, mat.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var bytes = new byte[mat.Rows * mat.Cols * 4];
+        System.Runtime.InteropServices.Marshal.Copy(mat.Data, bytes, 0, bytes.Length);
+        System.Runtime.InteropServices.Marshal.Copy(bytes, 0, bitmap.GetPixels(), bytes.Length);
+        return bitmap;
+    }
+
     public static string ImagesToPdf(IReadOnlyList<string> inputPaths, string? outputPdfPath = null, string? customOutputDirectory = null)
     {
         if (inputPaths.Count == 0)
@@ -227,7 +522,10 @@ public static class ImageToolsEngine
                 break;
             case ".jpg":
             case ".jpeg":
-                SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 30, 100));
+                using (var flattened = FlattenOnWhiteIfNeeded(bitmap))
+                {
+                    SaveBitmap(flattened ?? bitmap, outPath, SKEncodedImageFormat.Jpeg, Math.Clamp(quality, 30, 100));
+                }
                 break;
             default:
                 SaveBitmap(bitmap, outPath, SKEncodedImageFormat.Png, 100);
@@ -237,8 +535,11 @@ public static class ImageToolsEngine
 
     private static SKBitmap DecodeOrientedBitmap(string path)
     {
-        using var codec = SKCodec.Create(path)
-            ?? throw new InvalidOperationException($"تعذر قراءة الصورة: {Path.GetFileName(path)}");
+        using var codec = SKCodec.Create(path);
+        if (codec is null)
+        {
+            return DecodeWithOpenCvFallback(path);
+        }
 
         var info = codec.Info;
         var raw = new SKBitmap(info.Width, info.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -305,6 +606,50 @@ public static class ImageToolsEngine
         {
             raw.Dispose();
         }
+    }
+
+    private static SKBitmap DecodeWithOpenCvFallback(string path)
+    {
+        using var mat = Cv2.ImDecode(File.ReadAllBytes(path), ImreadModes.Unchanged);
+        if (mat.Empty())
+        {
+            throw new InvalidOperationException($"تعذر قراءة الصورة: {Path.GetFileName(path)}");
+        }
+
+        using var bgra = new Mat();
+        if (mat.Channels() == 4)
+        {
+            mat.CopyTo(bgra);
+        }
+        else if (mat.Channels() == 1)
+        {
+            Cv2.CvtColor(mat, bgra, ColorConversionCodes.GRAY2BGRA);
+        }
+        else
+        {
+            Cv2.CvtColor(mat, bgra, ColorConversionCodes.BGR2BGRA);
+        }
+
+        var bitmap = new SKBitmap(bgra.Width, bgra.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        var bytes = new byte[bgra.Rows * bgra.Cols * 4];
+        System.Runtime.InteropServices.Marshal.Copy(bgra.Data, bytes, 0, bytes.Length);
+        System.Runtime.InteropServices.Marshal.Copy(bytes, 0, bitmap.GetPixels(), bytes.Length);
+        return bitmap;
+    }
+
+    private static SKBitmap? FlattenOnWhiteIfNeeded(SKBitmap source)
+    {
+        if (source.AlphaType == SKAlphaType.Opaque)
+        {
+            return null;
+        }
+
+        var flattened = new SKBitmap(source.Width, source.Height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        using var canvas = new SKCanvas(flattened);
+        canvas.Clear(SKColors.White);
+        using var img = SKImage.FromBitmap(source);
+        canvas.DrawImage(img, new SKPoint(0, 0), new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None));
+        return flattened;
     }
 
     private static void SaveBitmap(SKBitmap bitmap, string outPath, SKEncodedImageFormat format, int quality)

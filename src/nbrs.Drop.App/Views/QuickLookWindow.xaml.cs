@@ -4,13 +4,12 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using nbrs.Drop.App.Native;
 using nbrs.Drop.App.Services;
+using nbrs.Drop.Core.FileSystem;
 
 namespace nbrs.Drop.App.Views;
 
 public partial class QuickLookWindow : Window
 {
-    private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" };
-
     private readonly string _filePath;
     private PdfWorkerClient? _workerClient;
     private int _pageCount;
@@ -38,7 +37,7 @@ public partial class QuickLookWindow : Window
         var sizeStr = FormatSize(info.Length);
         var ext = info.Extension.ToLowerInvariant();
 
-        if (ImageExtensions.Contains(ext))
+        if (FileHelper.IsImageExtension(ext))
         {
             try
             {

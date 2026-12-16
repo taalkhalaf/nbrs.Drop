@@ -361,6 +361,204 @@ public sealed class PdfWorkerClient : IAsyncDisposable
         return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF.");
     }
 
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> CompressImagesAsync(
+        List<string> inputFiles,
+        string level = "Medium",
+        bool autoZip = false,
+        bool deleteIntermediate = false,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "compress_images",
+            InputFiles = inputFiles,
+            CompressionLevel = level,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
+        }, cancellationToken);
+
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
+    }
+
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> RotateImagesAsync(
+        List<string> inputFiles,
+        int rotationDegrees,
+        string? flipMode = null,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "rotate_images",
+            InputFiles = inputFiles,
+            RotationDegrees = rotationDegrees,
+            FlipMode = flipMode,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
+        }, cancellationToken);
+
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
+    }
+
+    public async Task<string> CropImageAsync(
+        string filePath,
+        NormalizedRect cropRect,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "crop_image",
+            FilePath = filePath,
+            CropRect = cropRect
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الصورة المقصوصة.");
+    }
+
+    public async Task<string> BlurImageAsync(
+        string filePath,
+        List<NormalizedRect> regions,
+        string style = "Gaussian",
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "blur_image",
+            FilePath = filePath,
+            BlurRegions = regions,
+            BlurStyle = style
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار الصورة المطموسة.");
+    }
+
+    public async Task<(string? ZipPath, IReadOnlyList<string> OutputFiles)> WatermarkImagesAsync(
+        List<string> inputFiles,
+        ImageWatermarkOptions options,
+        bool autoZip = false,
+        bool deleteIntermediate = false,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "watermark_images",
+            InputFiles = inputFiles,
+            ImageWatermark = options,
+            AutoZip = autoZip,
+            DeleteIntermediateFiles = deleteIntermediate
+        }, cancellationToken);
+
+        return NormalizeBatchOutputs(response, autoZip, deleteIntermediate);
+    }
+
+    public async Task<string> RotatePdfAsync(
+        string filePath,
+        int rotationDegrees,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "rotate_pdf",
+            FilePath = filePath,
+            RotationDegrees = rotationDegrees
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF المدوّر.");
+    }
+
+    public async Task<string> RepairPdfAsync(
+        string filePath,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "repair_pdf",
+            FilePath = filePath
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF المُصلح.");
+    }
+
+    public async Task<string> SignPdfAsync(
+        string filePath,
+        PdfSignaturePlacement placement,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "sign_pdf",
+            FilePath = filePath,
+            SignaturePlacement = placement
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF الموقّع.");
+    }
+
+    public async Task<string> CropPdfAsync(
+        string filePath,
+        NormalizedRect cropRect,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "crop_pdf",
+            FilePath = filePath,
+            CropRect = cropRect
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF المقصوص.");
+    }
+
+    public async Task<string> RedactPdfAsync(
+        string filePath,
+        List<PdfPageRegion> regions,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "redact_pdf",
+            FilePath = filePath,
+            RedactRegions = regions
+        }, cancellationToken);
+
+        return response.OutputFilePath ?? throw new InvalidOperationException("لم يُرجع مسار ملف الـ PDF المنقّح.");
+    }
+
+    public async Task<byte[]> ComparePdfsPageAsync(
+        string pdfPathA,
+        string pdfPathB,
+        int pageIndex,
+        int maxWidth = 800,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new WorkerRequest
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Command = "compare_pdfs",
+            InputFiles = new List<string> { pdfPathA, pdfPathB },
+            PageIndex = pageIndex,
+            MaxWidth = maxWidth
+        }, cancellationToken);
+
+        if (string.IsNullOrEmpty(response.ImageBase64))
+        {
+            throw new InvalidOperationException("لم تُرجع صورة المقارنة.");
+        }
+
+        return Convert.FromBase64String(response.ImageBase64);
+    }
+
     public async Task<byte[]> PreviewScanAsync(
         ScanPageSpec spec,
         int maxWidth = 850,

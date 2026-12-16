@@ -8,6 +8,21 @@ public sealed record OrganizePageInstruction(int PageNumber, int RotationDegrees
 
 public sealed record ScanPoint(double X, double Y);
 
+public sealed record NormalizedRect(double X, double Y, double Width, double Height);
+
+public sealed record PdfPageRegion(int PageNumber, NormalizedRect Rect);
+
+public sealed record ImageWatermarkOptions(
+    string? Text,
+    float Opacity = 0.35f,
+    float AngleDegrees = -30f,
+    string Position = "BottomRight");
+
+public sealed record PdfSignaturePlacement(
+    int PageNumber,
+    string SignaturePngPath,
+    NormalizedRect Rect);
+
 public static class ScanGeometryHelper
 {
     /// <summary>
@@ -99,6 +114,14 @@ public sealed class WorkerRequest
     public ScanPageSpec? ScanPage { get; set; }
     public List<ScanPageSpec>? ScanPages { get; set; }
     public string? SortMode { get; set; }
+    public int RotationDegrees { get; set; }
+    public string? FlipMode { get; set; }
+    public NormalizedRect? CropRect { get; set; }
+    public List<NormalizedRect>? BlurRegions { get; set; }
+    public string? BlurStyle { get; set; }
+    public ImageWatermarkOptions? ImageWatermark { get; set; }
+    public PdfSignaturePlacement? SignaturePlacement { get; set; }
+    public List<PdfPageRegion>? RedactRegions { get; set; }
     public List<DuplicateCleanGroup>? CleanGroups { get; set; }
     public List<string>? EmptyDirectories { get; set; }
     public bool AutoZip { get; set; }

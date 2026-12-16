@@ -26,4 +26,11 @@
     <ProjectReference Include="..\..\src\nbrs.Drop.Engines\nbrs.Drop.Engines.csproj" />
   </ItemGroup>
 
+  <Target Name="FlattenQpdfNativeAssets" AfterTargets="Build">
+    <ItemGroup>
+      <_QpdfWin64Dlls Include="$(OutDir)runtimes\win-x64\native\win-x64\native\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_QpdfWin64Dlls)" DestinationFolder="$(OutDir)runtimes\win-x64\native\" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

@@ -1,0 +1,84 @@
+<ui:FluentWindow x:Class="nbrs.Drop.App.Views.ImageWatermarkWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="nbrs.Drop — علامة مائية للصور"
+                 Width="520"
+                 Height="400"
+                 MinWidth="460"
+                 MinHeight="360"
+                 FlowDirection="RightToLeft"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Acrylic"
+                 WindowCornerPreference="Round">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0"
+                     Title="nbrs.Drop — علامة مائية للصور"
+                     ShowMaximize="False"
+                     ShowMinimize="False"
+                     Padding="14,6">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="TextFont24" Foreground="#60A5FA" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Border Grid.Row="1"
+                Margin="20,6,20,12"
+                Padding="18"
+                CornerRadius="14"
+                Background="{StaticResource GlassCardBrush}"
+                BorderBrush="{StaticResource SubtleBorderBrush}"
+                BorderThickness="1">
+            <StackPanel>
+                <TextBlock x:Name="CountHeaderText" FontSize="13" FontWeight="SemiBold" Foreground="#F9FAFB" Margin="0,0,0,12" />
+
+                <TextBlock Text="نص العلامة المائية:" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                <ui:TextBox x:Name="WatermarkTextBox" PlaceholderText="مثال: حقوق النشر محفوظة © 2026" Margin="0,0,0,14" />
+
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="الموضع" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                        <ComboBox x:Name="PositionCombo" SelectedIndex="0">
+                            <ComboBoxItem Content="أسفل اليمين" Tag="BottomRight" />
+                            <ComboBoxItem Content="أسفل اليسار" Tag="BottomLeft" />
+                            <ComboBoxItem Content="المنتصف (مائل)" Tag="Center" />
+                            <ComboBoxItem Content="تكرار على كامل الصورة" Tag="Tile" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="OpacityLabel" Text="الشفافية: 40%" FontSize="12" Foreground="#D1D5DB" Margin="0,0,0,5" />
+                        <Slider x:Name="OpacitySlider" Minimum="0.15" Maximum="0.85" Value="0.40" ValueChanged="OpacitySlider_ValueChanged" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock x:Name="StatusText" FontSize="12" Foreground="#93C5FD" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="20,0,20,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ui:Button Grid.Column="1" Appearance="Secondary" Content="إلغاء" Margin="0,0,8,0" Click="Cancel_Click" />
+            <ui:Button x:Name="ApplyButton" Grid.Column="2" Appearance="Primary" Content="تطبيق العلامة المائية" Padding="18,9" Click="Apply_Click" />
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

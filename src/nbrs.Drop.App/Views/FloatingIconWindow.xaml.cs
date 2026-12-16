@@ -39,6 +39,14 @@ public partial class FloatingIconWindow : Window
     private DuplicateCleanWindow? _activeDuplicateCleanWindow;
     private QuickLookWindow? _activeQuickLookWindow;
     private SettingsWindow? _activeSettingsWindow;
+    private ImageCropWindow? _activeImageCropWindow;
+    private ImageBlurWindow? _activeImageBlurWindow;
+    private ImageWatermarkWindow? _activeImageWatermarkWindow;
+    private SignPdfWindow? _activeSignPdfWindow;
+    private PdfCropWindow? _activePdfCropWindow;
+    private PdfRedactWindow? _activePdfRedactWindow;
+    private PdfCompareWindow? _activePdfCompareWindow;
+    private OcrResultWindow? _activeOcrWindow;
 
     public FloatingIconWindow()
     {
@@ -53,6 +61,7 @@ public partial class FloatingIconWindow : Window
         SnapToEdgeImmediate(_isDockedRight);
         ApplyGeneralSettings();
         TrayIcon.Icon = CreateTrayIconImage();
+        TrayIcon.TooltipText = $"nbrs.Drop v{UpdateService.GetCurrentVersionDisplay()} — أداة الخلفية";
     }
 
     private void ApplyGeneralSettings()
@@ -282,6 +291,26 @@ public partial class FloatingIconWindow : Window
         }
     }
 
+    private void Icon_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_isDraggingWindow)
+        {
+            _isDraggingWindow = false;
+            if (_hasMovedDuringDrag)
+            {
+                AnimateSnapToNearestEdge();
+            }
+        }
+    }
+
+    private void TrayIcon_LeftClick(Wpf.Ui.Tray.Controls.NotifyIcon sender, RoutedEventArgs e)
+    {
+        var context = _holdShelf.HasItems
+            ? FileContextClassifier.Classify(_holdShelf.Items.ToList())
+            : new DroppedContext(DroppedItemKind.Unknown, Array.Empty<string>(), "nbrs.Drop");
+        ShowContextMenu(context, activate: true);
+    }
+
     private void Window_DragEnter(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -360,6 +389,14 @@ public partial class FloatingIconWindow : Window
             OpenDuplicateCleanWindow,
             OpenQuickLookWindow,
             OpenSettingsWindow,
+            OpenImageCropWindow,
+            OpenImageBlurWindow,
+            OpenImageWatermarkWindow,
+            OpenSignPdfWindow,
+            OpenPdfCropWindow,
+            OpenPdfRedactWindow,
+            OpenPdfCompareWindow,
+            OpenOcrWindow,
             EnterReadyToDragStateWithSummary,
             ClearReadyToDragState)
         {
@@ -396,12 +433,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenPdfMergeWindow(IReadOnlyList<string> pdfFiles)
     {
-        if (_activeMergeWindow is { IsVisible: true })
-        {
-            _activeMergeWindow.Activate();
-            return;
-        }
-
+        _activeMergeWindow?.Close();
         _activeMergeWindow = new PdfMergeWindow(pdfFiles, EnterReadyToDragState);
         _activeMergeWindow.Closed += (_, _) => _activeMergeWindow = null;
         _activeMergeWindow.Show();
@@ -410,12 +442,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenBatchRenameWindow(IReadOnlyList<string> files)
     {
-        if (_activeRenameWindow is { IsVisible: true })
-        {
-            _activeRenameWindow.Activate();
-            return;
-        }
-
+        _activeRenameWindow?.Close();
         _activeRenameWindow = new BatchRenameWindow(files, _undoService, (msg, moves) =>
         {
             _holdShelf.UpdatePaths(moves);
@@ -432,12 +459,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenPdfOrganizeWindow(string pdfPath)
     {
-        if (_activeOrganizeWindow is { IsVisible: true })
-        {
-            _activeOrganizeWindow.Activate();
-            return;
-        }
-
+        _activeOrganizeWindow?.Close();
         _activeOrganizeWindow = new PdfOrganizeWindow(pdfPath, EnterReadyToDragState);
         _activeOrganizeWindow.Closed += (_, _) => _activeOrganizeWindow = null;
         _activeOrganizeWindow.Show();
@@ -446,12 +468,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenPdfSecurityWindow(string pdfPath)
     {
-        if (_activeSecurityWindow is { IsVisible: true })
-        {
-            _activeSecurityWindow.Activate();
-            return;
-        }
-
+        _activeSecurityWindow?.Close();
         _activeSecurityWindow = new PdfSecurityWindow(pdfPath, EnterReadyToDragState);
         _activeSecurityWindow.Closed += (_, _) => _activeSecurityWindow = null;
         _activeSecurityWindow.Show();
@@ -460,12 +477,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenPdfWatermarkWindow(string pdfPath)
     {
-        if (_activeWatermarkWindow is { IsVisible: true })
-        {
-            _activeWatermarkWindow.Activate();
-            return;
-        }
-
+        _activeWatermarkWindow?.Close();
         _activeWatermarkWindow = new PdfWatermarkWindow(pdfPath, EnterReadyToDragState);
         _activeWatermarkWindow.Closed += (_, _) => _activeWatermarkWindow = null;
         _activeWatermarkWindow.Show();
@@ -474,12 +486,7 @@ public partial class FloatingIconWindow : Window
 
     private void OpenImageScanWindow(IReadOnlyList<string> imagePaths)
     {
-        if (_activeImageScanWindow is { IsVisible: true })
-        {
-            _activeImageScanWindow.Activate();
-            return;
-        }
-
+        _activeImageScanWindow?.Close();
         _activeImageScanWindow = new ImageScanWindow(imagePaths, EnterReadyToDragState);
         _activeImageScanWindow.Closed += (_, _) => _activeImageScanWindow = null;
         _activeImageScanWindow.Show();
@@ -488,16 +495,83 @@ public partial class FloatingIconWindow : Window
 
     private void OpenDuplicateCleanWindow(string folderPath)
     {
-        if (_activeDuplicateCleanWindow is { IsVisible: true })
-        {
-            _activeDuplicateCleanWindow.Activate();
-            return;
-        }
-
+        _activeDuplicateCleanWindow?.Close();
         _activeDuplicateCleanWindow = new DuplicateCleanWindow(folderPath);
         _activeDuplicateCleanWindow.Closed += (_, _) => _activeDuplicateCleanWindow = null;
         _activeDuplicateCleanWindow.Show();
         _activeDuplicateCleanWindow.Activate();
+    }
+
+    private void OpenImageCropWindow(string imagePath)
+    {
+        _activeImageCropWindow?.Close();
+        _activeImageCropWindow = new ImageCropWindow(imagePath, EnterReadyToDragState);
+        _activeImageCropWindow.Closed += (_, _) => _activeImageCropWindow = null;
+        _activeImageCropWindow.Show();
+        _activeImageCropWindow.Activate();
+    }
+
+    private void OpenImageBlurWindow(string imagePath)
+    {
+        _activeImageBlurWindow?.Close();
+        _activeImageBlurWindow = new ImageBlurWindow(imagePath, EnterReadyToDragState);
+        _activeImageBlurWindow.Closed += (_, _) => _activeImageBlurWindow = null;
+        _activeImageBlurWindow.Show();
+        _activeImageBlurWindow.Activate();
+    }
+
+    private void OpenImageWatermarkWindow(IReadOnlyList<string> imagePaths)
+    {
+        _activeImageWatermarkWindow?.Close();
+        _activeImageWatermarkWindow = new ImageWatermarkWindow(imagePaths, EnterReadyToDragStateWithSummary);
+        _activeImageWatermarkWindow.Closed += (_, _) => _activeImageWatermarkWindow = null;
+        _activeImageWatermarkWindow.Show();
+        _activeImageWatermarkWindow.Activate();
+    }
+
+    private void OpenSignPdfWindow(string pdfPath)
+    {
+        _activeSignPdfWindow?.Close();
+        _activeSignPdfWindow = new SignPdfWindow(pdfPath, EnterReadyToDragState);
+        _activeSignPdfWindow.Closed += (_, _) => _activeSignPdfWindow = null;
+        _activeSignPdfWindow.Show();
+        _activeSignPdfWindow.Activate();
+    }
+
+    private void OpenPdfCropWindow(string pdfPath)
+    {
+        _activePdfCropWindow?.Close();
+        _activePdfCropWindow = new PdfCropWindow(pdfPath, EnterReadyToDragState);
+        _activePdfCropWindow.Closed += (_, _) => _activePdfCropWindow = null;
+        _activePdfCropWindow.Show();
+        _activePdfCropWindow.Activate();
+    }
+
+    private void OpenPdfRedactWindow(string pdfPath)
+    {
+        _activePdfRedactWindow?.Close();
+        _activePdfRedactWindow = new PdfRedactWindow(pdfPath, EnterReadyToDragState);
+        _activePdfRedactWindow.Closed += (_, _) => _activePdfRedactWindow = null;
+        _activePdfRedactWindow.Show();
+        _activePdfRedactWindow.Activate();
+    }
+
+    private void OpenPdfCompareWindow(string pdfA, string pdfB)
+    {
+        _activePdfCompareWindow?.Close();
+        _activePdfCompareWindow = new PdfCompareWindow(pdfA, pdfB);
+        _activePdfCompareWindow.Closed += (_, _) => _activePdfCompareWindow = null;
+        _activePdfCompareWindow.Show();
+        _activePdfCompareWindow.Activate();
+    }
+
+    private void OpenOcrWindow(IReadOnlyList<string> paths, bool isPdf)
+    {
+        _activeOcrWindow?.Close();
+        _activeOcrWindow = new OcrResultWindow(paths, isPdf, EnterReadyToDragState);
+        _activeOcrWindow.Closed += (_, _) => _activeOcrWindow = null;
+        _activeOcrWindow.Show();
+        _activeOcrWindow.Activate();
     }
 
     private void OpenQuickLookWindow(string filePath)

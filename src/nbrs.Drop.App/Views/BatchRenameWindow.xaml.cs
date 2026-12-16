@@ -68,11 +68,16 @@ public partial class BatchRenameWindow : FluentWindow
             _isApplying = true;
             ApplyRenameButton.IsEnabled = false;
             var moves = await Task.Run(() => BatchRenameEngine.Apply(_preview));
-            if (moves.Count > 0)
+            if (moves.Count == 0)
             {
-                _undoService?.Record("إعادة التسمية الجماعية", moves);
-                _onRenamedWithUndo?.Invoke($"تمت إعادة تسمية {moves.Count} ملفات بنجاح.", moves);
+                StatusText.Text = "لم يتغير أي اسم؛ أدخل بادئة أو لاحقة أو فعّل الترقيم/التاريخ.";
+                ApplyRenameButton.IsEnabled = true;
+                _isApplying = false;
+                return;
             }
+
+            _undoService?.Record("إعادة التسمية الجماعية", moves);
+            _onRenamedWithUndo?.Invoke($"تمت إعادة تسمية {moves.Count} ملفات بنجاح.", moves);
 
             StatusText.Text = $"تمت إعادة تسمية {moves.Count} ملفات بنجاح.";
             await Task.Delay(700);

@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.0.0"
+    [string]$Version = "1.0.1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,7 +18,7 @@ try {
     New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
 
     dotnet publish (Join-Path $root "src\nbrs.Drop.App\nbrs.Drop.App.csproj") `
-        -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o $stagingDir
+        -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=false -o $stagingDir
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed for nbrs.Drop.App.csproj with exit code $LASTEXITCODE."
     }

@@ -261,6 +261,167 @@ while (await Console.In.ReadLineAsync() is { } line)
                 response = WorkerResponse.Ok(requestId, outputFilePath: imgPdfPath);
                 break;
 
+            case "compress_images":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور للضغط.");
+                    break;
+                }
+
+                var compImages = ImageToolsEngine.Compress(
+                    request.InputFiles,
+                    request.CompressionLevel ?? "Medium",
+                    request.CustomOutputDirectory);
+                var (compImgZip, compImgFinal, _) = FinalizeBatchOutput(request, compImages);
+                response = WorkerResponse.Ok(requestId, outputFilePath: compImgZip, outputFiles: compImgFinal);
+                break;
+
+            case "rotate_images":
+                if (request.InputFiles is null || request.InputFiles.Count == 0)
+                {
+                    response = WorkerResponse.Fail(requestId, "لا توجد صور للتدوير.");
+                    break;
+                }
+
+                var rotImages = ImageToolsEngine.RotateOrFlip(
+                    request.InputFiles,
+                    request.RotationDegrees,
+                    request.FlipMode,
+                    request.CustomOutputDirectory);
+                var (rotImgZip, rotImgFinal, _) = FinalizeBatchOutput(request, rotImages);
+                response = WorkerResponse.Ok(requestId, outputFilePath: rotImgZip, outputFiles: rotImgFinal);
+                break;
+
+            case "crop_image":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.CropRect is null)
+                {
+                    response = WorkerResponse.Fail(requestId, "بيانات قص الصورة غير مكتملة.");
+                    break;
+                }
+
+                var croppedImgPath = ImageToolsEngine.Crop(request.FilePath, request.CropRect, request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: croppedImgPath);
+                break;
+
+            case "blur_image":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.BlurRegions is null || request.BlurRegions.Count == 0)
+                {
+                    response = WorkerResponse.Fail(requestId, "يرجى تحديد منطقة واحدة على الأقل للطمس.");
+                    break;
+                }
+
+                var blurredImgPath = ImageToolsEngine.BlurRegions(
+                    request.FilePath,
+                    request.BlurRegions,
+                    request.BlurStyle ?? "Gaussian",
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: blurredImgPath);
+                break;
+
+            case "watermark_images":
+                if (request.InputFiles is null || request.InputFiles.Count == 0 || request.ImageWatermark is null)
+                {
+                    response = WorkerResponse.Fail(requestId, "بيانات العلامة المائية غير مكتملة.");
+                    break;
+                }
+
+                var wmImages = ImageToolsEngine.ApplyWatermark(
+                    request.InputFiles,
+                    request.ImageWatermark,
+                    request.CustomOutputDirectory);
+                var (wmImgZip, wmImgFinal, _) = FinalizeBatchOutput(request, wmImages);
+                response = WorkerResponse.Ok(requestId, outputFilePath: wmImgZip, outputFiles: wmImgFinal);
+                break;
+
+            case "rotate_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var rotPdfPath = PdfTransformEngine.RotateAll(
+                    request.FilePath,
+                    request.RotationDegrees,
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: rotPdfPath);
+                break;
+
+            case "repair_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath))
+                {
+                    response = WorkerResponse.Fail(requestId, "مسار ملف الـ PDF غير محدد.");
+                    break;
+                }
+
+                var repPdfPath = PdfTransformEngine.Repair(
+                    request.FilePath,
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: repPdfPath);
+                break;
+
+            case "sign_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.SignaturePlacement is null)
+                {
+                    response = WorkerResponse.Fail(requestId, "بيانات توقيع الـ PDF غير مكتملة.");
+                    break;
+                }
+
+                var signedPdfPath = PdfTransformEngine.SignPage(
+                    request.FilePath,
+                    request.SignaturePlacement,
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: signedPdfPath);
+                break;
+
+            case "crop_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.CropRect is null)
+                {
+                    response = WorkerResponse.Fail(requestId, "بيانات قص هوامش الـ PDF غير مكتملة.");
+                    break;
+                }
+
+                var croppedPdfPath = PdfTransformEngine.CropMargins(
+                    request.FilePath,
+                    request.CropRect,
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: croppedPdfPath);
+                break;
+
+            case "redact_pdf":
+                if (string.IsNullOrWhiteSpace(request.FilePath) || request.RedactRegions is null || request.RedactRegions.Count == 0)
+                {
+                    response = WorkerResponse.Fail(requestId, "يرجى تحديد منطقة واحدة على الأقل للتنقيح.");
+                    break;
+                }
+
+                var redactedPdfPath = PdfTransformEngine.RedactRegions(
+                    request.FilePath,
+                    request.RedactRegions,
+                    request.OutputFilePath,
+                    request.CustomOutputDirectory);
+                response = WorkerResponse.Ok(requestId, outputFilePath: redactedPdfPath);
+                break;
+
+            case "compare_pdfs":
+                if (request.InputFiles is null || request.InputFiles.Count < 2)
+                {
+                    response = WorkerResponse.Fail(requestId, "يرجى تحديد ملفي PDF للمقارنة.");
+                    break;
+                }
+
+                var diffJpg = PdfTransformEngine.ComparePagesVisual(
+                    request.InputFiles[0],
+                    request.InputFiles[1],
+                    request.PageIndex,
+                    request.MaxWidth > 0 ? request.MaxWidth : 800);
+                response = WorkerResponse.Ok(requestId, pageIndex: request.PageIndex, imageBase64: Convert.ToBase64String(diffJpg));
+                break;
+
             case "preview_scan":
                 if (request.ScanPage is null)
                 {

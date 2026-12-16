@@ -47,11 +47,13 @@
           MouseLeave="Icon_MouseLeave"
           MouseLeftButtonDown="Icon_MouseLeftButtonDown"
           MouseMove="Icon_MouseMove"
-          MouseLeftButtonUp="Icon_MouseLeftButtonUp">
+          MouseLeftButtonUp="Icon_MouseLeftButtonUp"
+          LostMouseCapture="Icon_LostMouseCapture">
 
         <tray:NotifyIcon x:Name="TrayIcon"
-                         TooltipText="nbrs.Drop — أداة الخلفية"
-                         FocusOnLeftClick="False">
+                         TooltipText="nbrs.Drop v1.0.1 — أداة الخلفية"
+                         FocusOnLeftClick="False"
+                         LeftClick="TrayIcon_LeftClick">
             <tray:NotifyIcon.Menu>
                 <ContextMenu FlowDirection="RightToLeft">
                     <MenuItem Header="فتح القائمة السريعة" Click="OpenMenu_Click" />
